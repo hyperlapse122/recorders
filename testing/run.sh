@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the Rust code and drives it from Swift and Kotlin. Needs macOS, Xcode, a
 # JDK, and KOTLINC or kotlinc on the PATH. Everything it creates is in `target`.
+# Usage: run.sh [bindings], where `bindings` leaves out the checks of the Rust code.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -12,20 +13,22 @@ coroutines=1.11.0
 
 step() { printf '\n== %s\n' "$*"; }
 
-step "Rust"
-cargo fmt --all --check
-cargo fmt --all --check --manifest-path testing/app/Cargo.toml
-for features in "" "--features uniffi"; do
-  # shellcheck disable=SC2086
-  cargo clippy --quiet --workspace --all-targets $features -- -D warnings
-  # shellcheck disable=SC2086
-  cargo test --workspace $features 2>&1 | grep -E '^(test result: .* [1-9][0-9]* passed|error|.*FAILED)'
-done
-if cargo tree -p recorders-core --edges all | grep uniffi; then
-  echo "uniffi leaked into the default build" >&2
-  exit 1
+if [[ ${1:-all} != bindings ]]; then
+  step "Rust"
+  cargo fmt --all --check
+  cargo fmt --all --check --manifest-path testing/app/Cargo.toml
+  for features in "" "--features uniffi"; do
+    # shellcheck disable=SC2086
+    cargo clippy --quiet --workspace --all-targets $features -- -D warnings
+    # shellcheck disable=SC2086
+    cargo test --workspace $features 2>&1 | grep -E '^(test result: .* [1-9][0-9]* passed|error|.*FAILED)'
+  done
+  if cargo tree -p recorders-core --edges all | grep uniffi; then
+    echo "uniffi leaked into the default build" >&2
+    exit 1
+  fi
+  echo "cargo tree: no uniffi without the feature"
 fi
-echo "cargo tree: no uniffi without the feature"
 
 step "Bindings, generated once from the consumer's library"
 rm -rf "$out"
