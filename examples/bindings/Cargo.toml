@@ -1,0 +1,34 @@
+# The crate that your application owns. It becomes the one native library of
+# the application, and all Swift and Kotlin bindings are generated from it.
+[package]
+name = "app-bindings"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Its own workspace, as in an application's repository.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+# Adds a recorder that exists only in memory. Leave it out of what you ship.
+simulated = ["dep:toy-simulator"]
+
+[dependencies]
+uniffi = "0.33"
+
+recorders-core = { path = "../../crates/recorders-core", features = ["uniffi"] }
+toy-driver = { path = "../../testing/toy-driver", features = ["uniffi"] }
+toy-simulator = { path = "../../testing/toy-simulator", features = ["uniffi"], optional = true }
+
+[profile.release]
+lto = "thin"

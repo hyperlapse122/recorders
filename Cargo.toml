@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "testing/toy-driver", "testing/toy-simulator"]
-exclude = ["testing/app"]
+exclude = ["testing/app", "examples/bindings"]
 
 [workspace.package]
 version = "0.1.0"
