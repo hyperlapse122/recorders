@@ -1,0 +1,59 @@
+[package]
+name = "recorders-desktop"
+description = "Bluetooth and Wi-Fi for the recorders crates on macOS, Linux, and Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[features]
+# Exports the public API through UniFFI. The application crate generates the bindings.
+uniffi = ["dep:uniffi", "recorders-core/uniffi"]
+# For the tools of this repository. Semantic versioning does not cover it.
+testing = []
+
+# On other systems this crate is empty, so that a mobile application can depend on it.
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+recorders-core.workspace = true
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tempfile.workspace = true
+tokio = { version = "1.55.1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+uniffi = { workspace = true, optional = true }
+uuid = { version = "1.30.0", features = ["serde", "v4"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+btleplug = "0.13.7"
+futures-lite.workspace = true
+if-addrs = "0.16.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2.192"
+tokio = { version = "1.55.1", features = ["net"] }
+zbus.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.101.0", features = [
+  "Win32_Foundation",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_NetworkManagement_WiFi",
+] }
+
+[build-dependencies]
+cc = "1.16.0"
+
+[dev-dependencies]
+futures-lite.workspace = true
+
+# The D-Bus code of Linux is tested on every Unix system, against a simulated daemon.
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.192"
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true
