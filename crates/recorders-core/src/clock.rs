@@ -48,6 +48,8 @@ impl Clock for SystemClock {
 struct Manual {
     now: Duration,
     next_id: u64,
+    /// Counts the sleepers that came and went.
+    changes: u64,
     sleepers: BTreeMap<(Duration, u64), Waker>,
 }
 
@@ -69,6 +71,7 @@ impl Clock for ManualClock {
             clock: self.0.clone(),
             deadline,
             id: None,
+            seen: 0,
         })
     }
 }
@@ -77,6 +80,8 @@ struct Sleep {
     clock: Arc<Mutex<Manual>>,
     deadline: Duration,
     id: Option<u64>,
+    /// `Manual::changes` at the last poll.
+    seen: u64,
 }
 
 impl Future for Sleep {
@@ -88,19 +93,21 @@ impl Future for Sleep {
         if state.now >= self.deadline {
             return Poll::Ready(());
         }
-        // The first poll only registers, so everything else gets a turn.
-        let first = self.id.is_none();
         let id = *self.id.get_or_insert_with(|| {
             state.next_id += 1;
+            state.changes += 1;
             state.next_id
         });
         let key = (self.deadline, id);
         state.sleepers.insert(key, cx.waker().clone());
-        if first {
-            cx.waker().wake_by_ref();
+        if state.sleepers.keys().next() != Some(&key) {
             return Poll::Pending;
         }
-        if state.sleepers.keys().next() != Some(&key) {
+        // Everything else gets a turn first, because it may register an earlier
+        // deadline. That also holds for a sleeper that outlived the last one.
+        if self.seen != state.changes {
+            self.seen = state.changes;
+            cx.waker().wake_by_ref();
             return Poll::Pending;
         }
         state.now = self.deadline;
@@ -114,10 +121,32 @@ impl Drop for Sleep {
         let next = {
             let mut state = lock(&self.clock);
             state.sleepers.remove(&(self.deadline, id));
+            state.changes += 1;
             state.sleepers.values().next().cloned()
         };
         if let Some(next) = next {
             next.wake();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_lite::future::{block_on, or};
+
+    #[test]
+    fn a_sleeper_that_outlives_another_does_not_overtake_the_next_one() {
+        let clock = ManualClock::default();
+        let seconds = Duration::from_secs;
+        block_on(async {
+            let mut long = clock.sleep_until(seconds(10));
+            for second in 1..10 {
+                or(&mut long, clock.sleep_until(seconds(second))).await;
+                assert_eq!(clock.now(), seconds(second));
+            }
+            long.await;
+        });
+        assert_eq!(clock.now(), seconds(10));
     }
 }

@@ -1,13 +1,16 @@
 use std::{
     any::{Any, TypeId},
     fmt,
+    future::Future,
     path::PathBuf,
     sync::Arc,
 };
 
+use futures_lite::future::or;
+
 use crate::{
     CancelToken, DiscoveredRecorder, Download, Event, Load, Operation, Phase, RecorderError,
-    Recording, Result, Session, Status, VerifiedCopy, copy, worker::Shared,
+    Recording, Result, Session, Status, VerifiedCopy, cancel::cancelled, copy, worker::Shared,
 };
 
 /// A connected recorder. Dropping the last reference disconnects it.
@@ -223,6 +226,18 @@ impl Recorder {
                 },
             )
             .await
+    }
+
+    /// Awaits `future`, which must be safe to drop, until the token of
+    /// [`with_cancel`](Self::with_cancel) is cancelled.
+    ///
+    /// For device-only features that wait without occupying the connection.
+    pub async fn unless_cancelled<T>(&self, future: impl Future<Output = Result<T>>) -> Result<T> {
+        or(future, async {
+            cancelled(self.cancel.as_deref()).await;
+            Err(RecorderError::Cancelled)
+        })
+        .await
     }
 
     async fn command<T: Send + 'static>(
