@@ -103,6 +103,48 @@ jobs:
       - *cache
       - run: testing/run.sh bindings
 
+  example-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865' 'platforms;android-37.0'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: examples/bindings
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+        working-directory: examples/android
+      - run: ./gradlew --no-daemon assembleDebug -Psimulated
+        working-directory: examples/android
+
+  example-apple:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: examples/bindings
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: ./build-bindings.sh
+        working-directory: examples/apple
+      - run: xcrun swift test
+        working-directory: examples/apple/RecorderKit
+      - run: |
+          for platform in 'iOS Simulator' macOS; do
+            xcodebuild -quiet -project Example.xcodeproj -scheme Example \
+              -destination "generic/platform=$platform" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+          done
+        working-directory: examples/apple
+
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -130,7 +172,7 @@ jobs:
   # The one check that the branch rules require.
   passed:
     if: always()
-    needs: [lint, test, msrv, mobile, bindings, dependencies, repository]
+    needs: [lint, test, msrv, mobile, bindings, example-android, example-apple, dependencies, repository]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -1,7 +1,10 @@
 use std::{
     future::Future,
     pin::Pin,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -24,8 +27,27 @@ struct Inner {
     clock: Arc<dyn Clock>,
     events: Arc<EventQueue>,
     open: Mutex<Option<Arc<dyn Peripheral>>>,
-    joined: Mutex<bool>,
+    network: Arc<AtomicBool>,
+    joined: Mutex<Option<Joined>>,
     not_restored: Mutex<Option<String>>,
+}
+
+/// The right to change the network, which all connections of a client share.
+struct Joined(Arc<AtomicBool>);
+
+impl Joined {
+    fn new(network: &Arc<AtomicBool>) -> Result<Self> {
+        if network.swap(true, Ordering::AcqRel) {
+            return Err(RecorderError::Busy);
+        }
+        Ok(Self(network.clone()))
+    }
+}
+
+impl Drop for Joined {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 /// What a driver uses to reach the platform. Clones share one connection.
@@ -38,12 +60,14 @@ impl Context {
     pub(crate) fn new(
         bluetooth: Arc<dyn Bluetooth>,
         hotspot: Option<Arc<dyn Hotspot>>,
+        network: Arc<AtomicBool>,
         clock: Arc<dyn Clock>,
         events: Arc<EventQueue>,
     ) -> Self {
         Self(Arc::new(Inner {
             bluetooth,
             hotspot,
+            network,
             clock,
             events,
             open: Mutex::default(),
@@ -158,12 +182,15 @@ impl Context {
             .await;
     }
 
-    /// Whether the platform can join a recorder's Wi-Fi network.
+    /// Whether the platform can join a recorder's Wi-Fi network now. It cannot
+    /// while another connection of the client uses one.
     pub fn can_join(&self) -> bool {
         self.0.hotspot.is_some()
+            && (lock(&self.0.joined).is_some() || !self.0.network.load(Ordering::Acquire))
     }
 
-    /// Joins a recorder's Wi-Fi network.
+    /// Joins a recorder's Wi-Fi network. Fails with `Busy` while another
+    /// connection of the client uses one.
     pub async fn join(
         &self,
         operation: &Operation,
@@ -176,7 +203,12 @@ impl Context {
             });
         };
         operation.check()?;
-        *lock(&self.0.joined) = true;
+        {
+            let mut joined = lock(&self.0.joined);
+            if joined.is_none() {
+                *joined = Some(Joined::new(&self.0.network)?);
+            }
+        }
         let join = async { Ok(hotspot.join(Arc::new(access)).await?) };
         self.limited(operation, limit, join).await
     }
@@ -189,7 +221,7 @@ impl Context {
         let Some(hotspot) = &self.0.hotspot else {
             return;
         };
-        if !*lock(&self.0.joined) {
+        if lock(&self.0.joined).is_none() {
             return;
         }
         let leave = async { Ok(hotspot.leave().await?) };
@@ -197,7 +229,7 @@ impl Context {
             .limited(&Operation::default(), LEAVE_LIMIT, leave)
             .await;
         // Not earlier: when this future is dropped, the end of the connection tries again.
-        *lock(&self.0.joined) = false;
+        *lock(&self.0.joined) = None;
         if let Err(error) = left {
             let reason = error.to_string();
             *lock(&self.0.not_restored) = Some(reason.clone());
@@ -291,5 +323,79 @@ impl Link {
         };
         self.pending = None;
         Ok(Some(received?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::SystemClock;
+    use async_trait::async_trait;
+    use futures_lite::future::block_on;
+
+    struct Radio;
+
+    #[async_trait]
+    impl Bluetooth for Radio {
+        async fn scan(
+            &self,
+            _: Vec<String>,
+            _: Duration,
+        ) -> std::result::Result<Vec<crate::Advertisement>, PlatformError> {
+            Ok(Vec::new())
+        }
+
+        fn peripheral(&self, _: String) -> std::result::Result<Arc<dyn Peripheral>, PlatformError> {
+            Err(PlatformError::Disconnected)
+        }
+    }
+
+    #[derive(Default)]
+    struct Networks(Mutex<Vec<&'static str>>);
+
+    #[async_trait]
+    impl Hotspot for Networks {
+        async fn join(&self, _: Arc<HotspotAccess>) -> std::result::Result<(), PlatformError> {
+            lock(&self.0).push("join");
+            Ok(())
+        }
+
+        async fn leave(&self) -> std::result::Result<(), PlatformError> {
+            lock(&self.0).push("leave");
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_connection_cannot_end_the_network_of_another() {
+        let networks = Arc::new(Networks::default());
+        let network = Arc::default();
+        let context = || {
+            Context::new(
+                Arc::new(Radio),
+                Some(networks.clone()),
+                Arc::clone(&network),
+                Arc::new(SystemClock::default()),
+                Arc::default(),
+            )
+        };
+        let (first, second) = (context(), context());
+        let join = |context: &Context| {
+            let access = HotspotAccess::new("recorder", "password");
+            let operation = Operation::default();
+            block_on(context.join(&operation, access, Duration::from_secs(1)))
+        };
+        assert_eq!(join(&first), Ok(()));
+        assert!(first.can_join());
+        assert!(!second.can_join());
+        assert_eq!(join(&second), Err(RecorderError::Busy));
+        block_on(second.leave());
+        assert_eq!(*lock(&networks.0), ["join"]);
+
+        block_on(first.leave());
+        assert_eq!(join(&second), Ok(()));
+        drop(second);
+        assert!(first.can_join());
+        assert_eq!(*lock(&networks.0), ["join", "leave", "join"]);
     }
 }

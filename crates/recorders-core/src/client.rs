@@ -2,7 +2,7 @@ use std::{
     cmp::Reverse,
     collections::BTreeSet,
     fmt,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -25,6 +25,8 @@ const SCAN_GRACE: Duration = Duration::from_secs(10);
 pub struct RecorderClient {
     bluetooth: Arc<dyn Bluetooth>,
     hotspot: Option<Arc<dyn Hotspot>>,
+    /// Whether a connection uses the hotspot. There is only one network.
+    network: Arc<AtomicBool>,
     drivers: Vec<Arc<Driver>>,
     clock: Arc<dyn Clock>,
     connected: Arc<Mutex<BTreeSet<String>>>,
@@ -116,6 +118,7 @@ impl RecorderClient {
         let context = Context::new(
             self.bluetooth.clone(),
             self.hotspot.clone(),
+            self.network.clone(),
             self.clock.clone(),
             shared.events.clone(),
         );
@@ -144,6 +147,7 @@ impl RecorderClient {
         Arc::new(Self {
             bluetooth,
             hotspot,
+            network: Arc::default(),
             drivers,
             clock,
             connected: Arc::default(),
