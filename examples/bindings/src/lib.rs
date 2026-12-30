@@ -4,7 +4,7 @@
 
 uniffi::setup_scaffolding!();
 
-recorders_core::uniffi_reexport_scaffolding!();
+recorders::export_bindings!();
 toy_driver::uniffi_reexport_scaffolding!();
 #[cfg(feature = "simulated")]
 toy_simulator::uniffi_reexport_scaffolding!();

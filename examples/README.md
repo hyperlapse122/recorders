@@ -62,11 +62,11 @@ xcodebuild -project Example.xcodeproj -scheme Example \
 
 ## Use it in your application
 
-1. Copy `bindings`. In `Cargo.toml`, replace the `path` dependencies with this
-   repository's `recorders` crate, and select the features `uniffi` and one per
-   recorder: `plaud`, `genspark`. In `src/lib.rs`, keep one
-   `uniffi_reexport_scaffolding!()` line per UniFFI crate. If you have a Rust
-   library of your own, add it in the same two places.
+1. Copy `bindings`. In `Cargo.toml`, use `recorders` from crates.io with the
+   feature `uniffi` and one feature per recorder, and remove the two toy crates.
+   In `src/lib.rs`, keep `recorders::export_bindings!()`. If you have another
+   Rust library with UniFFI, add its dependency, and one line
+   `my_library::uniffi_reexport_scaffolding!()`.
 2. Copy the build step: the `BuildBindings` task and the two dependencies below
    its comment in `android/app/build.gradle.kts`, or `apple/build-bindings.sh`
    and `apple/RecorderKit/Package.swift`.
@@ -75,9 +75,9 @@ xcodebuild -project Example.xcodeproj -scheme Example \
    `WiFiHotspot.swift`. It does not depend on the recorder's model. Create each
    object once per process.
 4. Write your own `Drivers.kt` or `Drivers.swift`. This is the only file that
-   names a recorder's driver. The examples use a toy driver with a fixed PIN. A
-   real driver needs your user's credentials, such as `plaudDriver(account)` or
-   `gensparkDriver(credentials)`. Get them from your server or from the user,
+   names a recorder's driver. The examples start with a toy driver, which finds
+   no real recorder. The second function in the file creates the real drivers
+   from your user's credentials. Get them from your server or from the user,
    and keep them in the Keychain or encrypted with an Android Keystore key.
    Never put them into the repository or the application package.
 5. Declare what the system asks for:

@@ -26,7 +26,9 @@ simulated = ["dep:toy-simulator"]
 [dependencies]
 uniffi = "0.33"
 
-recorders-core = { path = "../../crates/recorders-core", features = ["uniffi"] }
+# In your application: recorders = { version = "0.1", features = [...] }
+recorders = { path = "../../crates/recorders", features = ["genspark", "plaud", "uniffi"] }
+# The examples start with this one, because it needs no credentials. Leave it out.
 toy-driver = { path = "../../testing/toy-driver", features = ["uniffi"] }
 toy-simulator = { path = "../../testing/toy-simulator", features = ["uniffi"], optional = true }
 

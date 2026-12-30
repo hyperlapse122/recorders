@@ -57,9 +57,15 @@ abstract class BuildBindings @Inject constructor(private val processes: ExecOper
         for ((abi, target) in targets) {
             val linker = clang.resolve("$target${oldestAndroid.get()}-clang").path
             val variable = target.uppercase().replace('-', '_')
+            val lower = target.replace('-', '_')
             cargo(
                 "build", "--target", target,
-                environment = mapOf("CARGO_TARGET_${variable}_LINKER" to linker),
+                environment = mapOf(
+                    "CARGO_TARGET_${variable}_LINKER" to linker,
+                    // The TLS library of the Plaud driver contains C code.
+                    "CC_$lower" to linker,
+                    "AR_$lower" to clang.resolve("llvm-ar").path,
+                ),
             )
             library(target).copyTo(libraries.file("$abi/${library(target).name}").get().asFile, overwrite = true)
         }
