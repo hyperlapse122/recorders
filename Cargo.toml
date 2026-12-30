@@ -21,6 +21,8 @@ categories = ["hardware-support", "multimedia::audio"]
 
 [workspace.dependencies]
 recorders-core = { path = "crates/recorders-core", version = "0.1.0" }
+recorders-genspark = { path = "crates/recorders-genspark", version = "0.1.0" }
+recorders-plaud = { path = "crates/recorders-plaud", version = "0.1.0" }
 
 aes = "0.9.4"
 async-io = "2.7.0"
