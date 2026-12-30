@@ -23,6 +23,10 @@ Wi-Fi is a TCP connection on one computer. The tests cover:
   cannot be restored, and a link that does not come back
 - deletion, format, unbinding, and reset with and without an answer
 
+`cargo test -p genspark-firmware` drives it through a model of the link layer too, and
+its `renode` test through the emulated radio, with a program of our own in place of
+the firmware.
+
 An AES block from OpenSSL, checksums of known Ogg files, and a second Ogg reader
 check the codecs.
 
@@ -72,7 +76,8 @@ recording. The recordings were short tests.
 ## Manufacturer firmware in an emulator
 
 The unmodified firmware 1.4.6 ran in the hardware emulator Renode with a model of
-the radio.
+the radio. The client was the earlier implementation, not this driver. The
+[emulator guide](firmware.md) explains the setup and what is still open.
 
 | What was done | What was seen |
 | --- | --- |

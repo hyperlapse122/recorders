@@ -1,0 +1,8 @@
+# One press of the button: it starts or stops a recording. The firmware ignores the button
+# for about two seconds after boot, so wait first.
+pause
+emulation RunFor "2"
+sysbus.sfr Pin "PB1" 0
+emulation RunFor "2.2"
+sysbus.sfr Pin "PB1" 1
+start

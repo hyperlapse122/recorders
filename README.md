@@ -23,7 +23,7 @@ You need your own credentials for both. This project contains none.
 | `crates/recorders-core` | The common API, and the contract for drivers and platforms |
 | `crates/recorders-desktop` | Bluetooth and Wi-Fi for [macOS, Linux, and Windows](docs/desktop.md) |
 | `examples` | Android and Apple applications: how to [build and use the bindings](examples/README.md) |
-| `testing` | Simulated recorders, and a proof that other UniFFI crates can share the application's library |
+| `testing` | Simulated recorders, emulated boards that run the recorders' own firmware ([Plaud](docs/plaud/firmware.md), [Genspark](docs/genspark/firmware.md)), and a proof that other UniFFI crates can share the application's library |
 
 [Contributing](CONTRIBUTING.md) explains the checks and the release.
 

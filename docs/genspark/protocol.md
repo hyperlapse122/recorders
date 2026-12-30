@@ -3,8 +3,8 @@
 This is what the driver in `crates/recorders-genspark` knows about the Genspark
 SecondBrain Note. It was learned from one recorder, SKU 602 with protocol 24.
 Its firmware version is unknown. Statements from the manufacturer's firmware,
-which ran unmodified in a hardware emulator, are marked *(firmware)*. The rest
-was seen with the recorder. See the
+which ran unmodified in a [hardware emulator](firmware.md), are marked *(firmware)*.
+The rest was seen with the recorder. See the
 [verification results](verification-results.md).
 
 The recorder needs two keys of the manufacturer: a 16-character app key and a
@@ -127,6 +127,11 @@ announces the recording and sends live audio again without a command.
 
 The file name is the only identity of an active recording. The recorder can use a
 name again after a deletion.
+
+## Firmware updates
+
+The driver does not update the firmware. [How the app does it](firmware.md#how-the-app-gets-and-sends-the-firmware)
+is known from the app only.
 
 ## Storage and Wi-Fi
 
