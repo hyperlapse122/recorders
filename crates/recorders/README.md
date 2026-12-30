@@ -7,7 +7,7 @@ Connect to AI voice recorders from Rust, Swift, and Kotlin: find a recorder, con
 | `plaud` | Plaud Note Pro | Bluetooth |
 | `genspark` | Genspark SecondBrain Note | Bluetooth, and the recorder's Wi-Fi for large files |
 
-No feature is on by default.
+No feature is on by default. Two more features are `desktop`, for [Bluetooth and Wi-Fi on a computer](#bluetooth-and-wi-fi), and `uniffi`, for [Swift and Kotlin](#swift-and-kotlin).
 
 ```sh
 cargo add recorders --features plaud,genspark
@@ -52,7 +52,10 @@ The API is async and needs no particular runtime.
 
 ## Bluetooth and Wi-Fi
 
-`Bluetooth`, `Peripheral`, and `Hotspot` are traits, because each platform has its own API. On iOS and Android, implement them in Swift and Kotlin. The [examples](https://github.com/hyperlapse122/recorders/tree/main/examples) contain both implementations.
+`Bluetooth`, `Peripheral`, and `Hotspot` are traits, because each platform has its own API.
+
+- **macOS, Linux, Windows:** the `desktop` feature implements them. Pass `desktop::desktop_bluetooth()` and `desktop::desktop_hotspot()`, and read the [setup guide](https://github.com/hyperlapse122/recorders/blob/main/docs/desktop.md) first.
+- **iOS and Android:** implement them in Swift and Kotlin. The [examples](https://github.com/hyperlapse122/recorders/tree/main/examples) contain both implementations.
 
 ## Swift and Kotlin
 

@@ -15,12 +15,15 @@ readme = "README.md"
 all-features = true
 
 [features]
+# Bluetooth and Wi-Fi on macOS, Linux, and Windows.
+desktop = ["dep:recorders-desktop"]
 # One per recorder.
 genspark = ["dep:recorders-genspark"]
 plaud = ["dep:recorders-plaud"]
 # Exports the API of the selected crates through UniFFI.
 uniffi = [
   "recorders-core/uniffi",
+  "recorders-desktop?/uniffi",
   "recorders-genspark?/uniffi",
   "recorders-plaud?/uniffi",
 ]
@@ -29,6 +32,9 @@ uniffi = [
 recorders-core.workspace = true
 recorders-genspark = { workspace = true, optional = true }
 recorders-plaud = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+recorders-desktop = { workspace = true, optional = true }
 
 [lints]
 workspace = true

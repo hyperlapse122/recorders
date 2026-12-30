@@ -18,7 +18,7 @@ uniffi = { workspace = true, optional = true }
 
 [dev-dependencies]
 event-listener.workspace = true
-tempfile = "3.27.0"
+tempfile.workspace = true
 toy-simulator = { path = "../toy-simulator" }
 
 [lints]

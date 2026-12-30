@@ -9,6 +9,12 @@
 
 pub use recorders_core::*;
 
+/// Bluetooth and Wi-Fi of a computer. Not available on iOS and Android.
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
+pub use recorders_desktop as desktop;
 /// The Genspark SecondBrain Note.
 #[cfg(feature = "genspark")]
 pub use recorders_genspark as genspark;
@@ -25,6 +31,7 @@ pub use recorders_plaud as plaud;
 macro_rules! export_bindings {
     () => {
         $crate::__core!();
+        $crate::__desktop!();
         $crate::__genspark!();
         $crate::__plaud!();
     };
@@ -34,6 +41,14 @@ macro_rules! export_bindings {
 #[doc(hidden)]
 pub use recorders_core::uniffi_reexport_scaffolding as __core;
 
+#[cfg(all(
+    feature = "uniffi",
+    feature = "desktop",
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
+#[doc(hidden)]
+pub use recorders_desktop::uniffi_reexport_scaffolding as __desktop;
+
 #[cfg(all(feature = "uniffi", feature = "genspark"))]
 #[doc(hidden)]
 pub use recorders_genspark::uniffi_reexport_scaffolding as __genspark;
@@ -41,6 +56,16 @@ pub use recorders_genspark::uniffi_reexport_scaffolding as __genspark;
 #[cfg(all(feature = "uniffi", feature = "plaud"))]
 #[doc(hidden)]
 pub use recorders_plaud::uniffi_reexport_scaffolding as __plaud;
+
+#[cfg(all(
+    feature = "uniffi",
+    not(all(
+        feature = "desktop",
+        any(target_os = "linux", target_os = "macos", target_os = "windows")
+    ))
+))]
+#[doc(hidden)]
+pub use __nothing as __desktop;
 
 #[cfg(all(feature = "uniffi", not(feature = "genspark")))]
 #[doc(hidden)]

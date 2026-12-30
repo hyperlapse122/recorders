@@ -23,7 +23,7 @@ if [[ ${1:-all} != bindings ]]; then
     # shellcheck disable=SC2086
     cargo test --workspace $features 2>&1 | grep -E '^(test result: .* [1-9][0-9]* passed|error|.*FAILED)'
   done
-  if cargo tree -p recorders-core --edges all | grep uniffi; then
+  if cargo tree --workspace --edges normal --target all | grep uniffi; then
     echo "uniffi leaked into the default build" >&2
     exit 1
   fi
@@ -42,11 +42,13 @@ done
 testing/check-swift-names.sh "$out/swift"
 
 step "Swift"
+# A static library does not name the frameworks of recorders-desktop.
+frameworks=(-framework CoreBluetooth -framework CoreLocation -framework CoreWLAN -framework SecurityFoundation)
 modules=()
 for map in "$out"/swift/*.modulemap; do modules+=(-Xcc "-fmodule-map-file=$map"); done
 swift_flags=(-swift-version 6 -warnings-as-errors "${modules[@]}" -I "$out/swift")
 xcrun swiftc "${swift_flags[@]}" "$out"/swift/*.swift crates/recorders-core/swift/*.swift testing/swift/*.swift \
-  "$CARGO_TARGET_DIR/debug/libconsumer.a" -o "$out/swift-demo"
+  "$CARGO_TARGET_DIR/debug/libconsumer.a" "${frameworks[@]}" -o "$out/swift-demo"
 "$out/swift-demo"
 
 step "Swift without the prefix (must not compile)"

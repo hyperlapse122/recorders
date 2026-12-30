@@ -21,6 +21,7 @@ categories = ["hardware-support", "multimedia::audio"]
 
 [workspace.dependencies]
 recorders-core = { path = "crates/recorders-core", version = "0.1.0" }
+recorders-desktop = { path = "crates/recorders-desktop", version = "0.1.0" }
 recorders-genspark = { path = "crates/recorders-genspark", version = "0.1.0" }
 recorders-plaud = { path = "crates/recorders-plaud", version = "0.1.0" }
 
@@ -34,8 +35,10 @@ futures-lite = "2.7.0"
 getrandom = "0.4.4"
 serde_json = "1.0.157"
 sha2 = "0.11.3"
+tempfile = "3.27.0"
 thiserror = "2.0.27"
 uniffi = "0.33"
+zbus = "6.11.1"
 
 # RSA key generation in the tests takes minutes without this.
 [profile.dev.package.crypto-bigint]
