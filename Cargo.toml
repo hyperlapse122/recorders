@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "testing/genspark-simulator", "testing/toy-driver", "testing/toy-simulator"]
+members = [
+  "crates/*",
+  "testing/genspark-simulator",
+  "testing/plaud-simulator",
+  "testing/toy-driver",
+  "testing/toy-simulator",
+]
 exclude = ["testing/app", "examples/bindings"]
 
 [workspace.package]
@@ -28,6 +34,13 @@ serde_json = "1.0.157"
 sha2 = "0.11.3"
 thiserror = "2.0.27"
 uniffi = "0.33"
+
+# RSA key generation in the tests takes minutes without this.
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+
+[profile.dev.package.rsa]
+opt-level = 3
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -18,6 +18,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 recorders-core = { path = "../../../crates/recorders-core", features = ["uniffi"] }
+recorders-plaud = { path = "../../../crates/recorders-plaud", features = ["uniffi"] }
 recorders-genspark = { path = "../../../crates/recorders-genspark", features = ["uniffi"] }
 toy-driver = { path = "../../toy-driver", features = ["uniffi"] }
 toy-simulator = { path = "../../toy-simulator", features = ["uniffi"] }
