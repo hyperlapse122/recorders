@@ -1,0 +1,139 @@
+// Plaud Note Pro board around the RTL8773D application processor.
+// The peripherals of the namespace Plaud come from the C# files next to this one.
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    systickFrequency: 100000000
+    -> cpu@0
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m4f"
+    nvic: nvic
+    PerformanceInMips: 100
+
+// Two views of the same integrated flash (RTL87X3D Flash User Guide, 6.4).
+flash: Memory.MappedMemory @ {
+        sysbus 0x02000000;
+        sysbus 0x04000000
+    }
+    size: 0x01000000
+
+// The mask ROM is not available. Our replacement runs from `rom` and places a
+// branch in the window for each service that it implements. See rom/src/main.rs.
+rom_window: Memory.MappedMemory @ sysbus 0x0
+    size: 0x120000
+boot: Memory.MappedMemory @ sysbus 0x007ff000
+    size: 0x1000
+rom: Memory.MappedMemory @ sysbus 0x00800000
+    size: 0x20000
+ram: Memory.MappedMemory @ sysbus 0x00200000
+    size: 0x300000
+
+// These three replace the radio controller, the trace output and the button wiring.
+console: UART.PL011 @ sysbus 0x5ff00000
+radio: UART.PL011 @ sysbus 0x5ff10000
+power: Plaud.PowerInput @ sysbus 0x5ff20000
+    charger: charger
+    port: gpioA
+    pad: 1
+    Inserted -> nvic@124
+    Removed -> nvic@125
+    Button -> nvic@101
+
+// Memory of the two audio processors, which Renode cannot execute.
+audio_ram: Memory.MappedMemory @ sysbus 0x500000
+    size: 0x200000
+audio_program: Memory.MappedMemory @ sysbus 0xa4000000
+    size: 0x1000000
+audio_program2: Memory.MappedMemory @ sysbus 0xb2000000
+    size: 0x200000
+audio_clock: Memory.MappedMemory @ sysbus 0xbe000000
+    size: 0x1000
+audio_codec: Memory.MappedMemory @ sysbus 0xbe300000
+    size: 0x10000
+audio: Plaud.AudioProcessors @ sysbus <0x40280000, +0x400>
+    shared: 0x6f0000
+    -> nvic@29
+audioReset: Plaud.AudioReset @ sysbus <0x40000254, +0x4>
+    processors: audio
+
+// The host replaces the path and the size.
+storage: Plaud.StorageController @ sysbus <0x4005C000, +0x1000>
+    path: "CARD_PATH"
+    blocks: CARD_BLOCKS
+    -> nvic@88
+
+i2c0: Plaud.I2cController @ sysbus <0x40029000, +0x400>
+i2c1: Plaud.I2cController @ sysbus <0x40029400, +0x400>
+buck: Plaud.RegisterChip @ i2c0 0x64
+gauge: Plaud.BatteryGauge @ i2c1 0x71
+accelerometer: Plaud.Accelerometer @ i2c1 0x26
+vibrator: Plaud.Vibrator @ i2c1 0x5a
+clock: Plaud.RealTimeClock @ i2c1 0x51
+
+gpioA: Plaud.GpioPort @ sysbus <0x40001000, +0x100>
+    0 -> nvic@9
+    1 -> nvic@10
+    [2-31] -> nvic@[126-155]
+gpioB: Plaud.GpioPort @ sysbus <0x40001800, +0x100>
+    [0-31] -> nvic@[156-187]
+charger: Plaud.Charger
+    port: gpioB
+    pad: 15
+
+seconds: Plaud.SecondsCounter @ sysbus <0x40000100, +0x100>
+    -> nvic@13
+timers0: Plaud.HardwareTimers @ sysbus <0x40002000, +0x100>
+    2 -> nvic@4
+    [3-7] -> nvic@[40-44]
+timers1: Plaud.HardwareTimers @ sysbus <0x40282000, +0x100>
+    [0-7] -> nvic@[76-83]
+dma: Plaud.DmaController @ sysbus <0x40283000, +0x800>
+    [0-5] -> nvic@[20-25]
+    [6-15] -> nvic@[30-39]
+
+spi2: Plaud.SpiController @ sysbus <0x40028800, +0x400>
+    -> nvic@57
+panel: Plaud.DisplayPanel @ spi2
+    dataSelect: gpioB
+    dataPad: 8
+    select: gpioB
+    selectPad: 12
+    restart: gpioB
+    restartPad: 11
+    serial: gpioA
+    clockPad: 26
+    dataPadOut: 28
+    identity: 0x19ef03
+
+link: Plaud.HostLink @ sysbus 0x5ff30000
+    radio: radio
+    console: console
+    panel: panel
+    power: power
+    vibrator: vibrator
+    gauge: gauge
+    audio: audio
+
+// Every other control register.
+registers0: Plaud.RegisterFile @ sysbus 0x40000000
+    size: 0x100
+registers12: Plaud.RegisterFile @ sysbus 0x40000200
+    size: 0x54
+registers1: Plaud.RegisterFile @ sysbus 0x40000258
+    size: 0xda8
+registers2: Plaud.RegisterFile @ sysbus 0x40001100
+    size: 0x700
+registers3: Plaud.RegisterFile @ sysbus 0x40001900
+    size: 0x700
+registers4: Plaud.RegisterFile @ sysbus 0x40002100
+    size: 0x26700
+registers5: Plaud.RegisterFile @ sysbus 0x40028c00
+    size: 0x400
+registers6: Plaud.RegisterFile @ sysbus 0x40029800
+    size: 0x32800
+registers7: Plaud.RegisterFile @ sysbus 0x4005d000
+    size: 0x223000
+registers8: Plaud.RegisterFile @ sysbus 0x40280400
+    size: 0x1c00
+registers9: Plaud.RegisterFile @ sysbus 0x40282100
+    size: 0xf00
+registers10: Plaud.RegisterFile @ sysbus 0x40283800
+    size: 0xfd7c800

@@ -1,6 +1,6 @@
 # Plaud Note Pro: verification results
 
-This page separates what a recorder did from what only a simulation did. The observations come from three earlier setups that spoke the same protocol. **The code in this repository has not run against a physical recorder yet.** Its tests use the simulator in `testing/plaud-simulator`.
+This page separates what a recorder did from what only a simulation did. The observations come from three earlier setups that spoke the same protocol. **The code in this repository has not run against a physical recorder yet.** Its tests use the simulator in `testing/plaud-simulator`, and up to the check of the signature the [real firmware on an emulated board](firmware.md#results).
 
 ## Physical recorder, December 27, 2026
 
@@ -45,6 +45,8 @@ The unmodified application of the recorder ran on emulated hardware, with a repl
 | 45 recordings in one session | Passed |
 
 The application reads the battery every 30 seconds, so an event about it can be late. The board does not reproduce the timing of a radio.
+
+On December 31, 2026 the driver of this repository found this recorder, was refused with a signature that the account service did not make, and got no reply from a halted processor. The session with the owner's account did not run again. See [Results](firmware.md#results).
 
 ## Account service, December 30, 2026
 

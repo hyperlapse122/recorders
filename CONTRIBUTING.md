@@ -9,7 +9,7 @@ cargo test --workspace --all-features
 scripts/check-public.py
 ```
 
-No recorder is needed: the tests run the drivers against simulated ones. `testing/run.sh` also builds the Swift and Kotlin bindings and drives them. It needs macOS, Xcode, a JDK, and the Kotlin compiler.
+No recorder is needed: the tests run the drivers against simulated ones. `testing/run.sh` also builds the Swift and Kotlin bindings and drives them. It needs macOS, Xcode, a JDK, and the Kotlin compiler. To check the Plaud driver against the firmware of the recorder, see [docs/plaud/firmware.md](docs/plaud/firmware.md).
 
 Write the pull request title as a [Conventional Commit](https://www.conventionalcommits.org), such as `fix(plaud): resume after a lost chunk`. It becomes the commit message, and the changelog and the next version come from it.
 

@@ -54,9 +54,10 @@
     "493afef5c7efe30fefd26c686e4537493ec652001eb8174e8082cf3aceb23a2e",
     "3edbafceb83f395bd202a13530b3ebbac2f41da7b03b58db1ac6377a01a6569c"
   ],
-  "reviewedBinaries": [
-    "1a3bbc70a18d937892b49ed2766a1185e2ce04d9c4698c8b97ced81f6f9c61c8",
-    "c1019ce0c019b82dd34f8bd77577daa42baab32f6db58d2c8fe9fde988da70a0",
-    "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
-  ]
+  "reviewedBinaries": {
+    "1a3bbc70a18d937892b49ed2766a1185e2ce04d9c4698c8b97ced81f6f9c61c8": "encoded synthetic noise",
+    "c1019ce0c019b82dd34f8bd77577daa42baab32f6db58d2c8fe9fde988da70a0": "an encoded synthetic tone",
+    "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8": "the Gradle wrapper",
+    "f760486404c95cb4aa6a771ec50d047fe5ed3b41412fc7b4fbbf58043a3fb98d": "our replacement ROM; CI rebuilds it from testing/plaud-firmware/rom and compares the bytes"
+  }
 }

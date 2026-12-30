@@ -1,6 +1,6 @@
 # Plaud Note Pro: Bluetooth protocol
 
-This unofficial reference describes protocol version 20. It comes from one Note Pro with firmware V67585, and from that firmware on an emulated board. [Verification results](verification-results.md) says what was observed where. Other firmware can differ.
+This unofficial reference describes protocol version 20. It comes from one Note Pro with firmware V67585, and from that firmware on an [emulated board](firmware.md). [Verification results](verification-results.md) says what was observed where. Other firmware can differ.
 
 All integers are little-endian. `u24` is an integer of 3 bytes. A recording id is the start time in Unix seconds, UTC.
 
