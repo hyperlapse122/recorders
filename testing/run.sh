@@ -68,5 +68,5 @@ curl -fsSL -o "$out/coroutines.jar" \
 find "$out/kotlin" -name '*.kt' >"$out/sources"
 "$kotlinc" -nowarn -cp "$out/jna.jar:$out/coroutines.jar" "@$out/sources" testing/kotlin/Main.kt \
   -include-runtime -d "$out/demo.jar"
-java -Djna.library.path="$CARGO_TARGET_DIR/debug" \
+java -Djava.io.tmpdir="$TMPDIR" -Djna.library.path="$CARGO_TARGET_DIR/debug" \
   -cp "$out/demo.jar:$out/jna.jar:$out/coroutines.jar" MainKt
