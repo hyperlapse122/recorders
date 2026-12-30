@@ -94,6 +94,7 @@ impl PlaudSession {
 
     async fn receive_file(&mut self, partial: &mut Partial, operation: &Operation) -> Result<()> {
         let mut deadline = self.context.now() + DATA_LIMIT;
+        let mut has_ended = false;
         loop {
             while let Some(packet) = self.transfer.as_mut().and_then(|t| t.pending.pop_front()) {
                 match packet {
@@ -101,7 +102,7 @@ impl PlaudSession {
                         partial.write(offset.into(), &data)?;
                         deadline = self.context.now() + DATA_LIMIT;
                     }
-                    FilePacket::End { complete: true } => {}
+                    FilePacket::End { complete: true } => has_ended = true,
                     // The core notices when something is missing.
                     FilePacket::Done { .. } => return Ok(()),
                     FilePacket::End { complete: false } => {
@@ -110,7 +111,12 @@ impl PlaudSession {
                 }
             }
             let frame = self.receive(operation, Some(deadline)).await?;
-            self.handle(&frame.ok_or(RecorderError::NoReply)?).await?;
+            match frame {
+                Some(frame) => self.handle(&frame).await?,
+                // Only the last message was lost.
+                None if has_ended && partial.is_complete() => return Ok(()),
+                None => return Err(RecorderError::NoReply),
+            }
         }
     }
 }

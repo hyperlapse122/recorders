@@ -23,6 +23,8 @@ The recorder advertises the service `1910` and manufacturer data for the company
 | 21 | u8 | 1 when the next byte is valid |
 | 22 | u8 | 1 when the recorder belongs to an account, otherwise 0 |
 
+When byte 21 is not 1, the driver connects only with `IfUnregistered::Register`, because the first account that connects becomes the owner. No recorder was seen that advertises this.
+
 The recorder stops advertising while a phone is connected. A sleeping recorder can be missing from a scan until somebody uses it.
 
 Builds from 65536 on are packed versions: 67585 is 1 × 65536 + 8 × 256 + 1, which Plaud's app shows as V1.8.1.

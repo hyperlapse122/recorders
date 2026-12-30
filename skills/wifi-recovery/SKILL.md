@@ -43,7 +43,7 @@ The second column is the start of `git hash-object` for the file that was last c
 | Covered file | Compared | What to compare |
 | --- | --- | --- |
 | `crates/recorders-desktop/src/hotspot/switcher.rs` | `e986f5e0122a` | `Switcher::{join, leave, recover, restore, write, lock}` and `Drop` run in the check. `state_directory`, `validate`, `wait_until`, and `wait_for_address` do not. |
-| `crates/recorders-desktop/src/hotspot/network_manager.rs` | `a1ae7ffd01fb` | `impl System`. The check does not run it. Compare it with `impl System for Os` in `explore.rs`. |
+| `crates/recorders-desktop/src/hotspot/network_manager.rs` | `01db421a2712` | `impl System`. The check does not run it. Compare it with `impl System for Os` in `explore.rs`. |
 | `crates/recorders-desktop/src/hotspot/core_wlan.rs` | `0a77ce58d774` | `join` and `release`. macOS chooses the next network, so `elsewhere` is always true and `rejoin` does nothing. |
 | `crates/recorders-desktop/src/hotspot/wlan_api.rs` | `ad6faa8f3864` | The same as for NetworkManager |
 | `crates/recorders-desktop/src/hotspot/core_wlan.m` | `62987c780c9b` | The Objective-C half of the macOS code |

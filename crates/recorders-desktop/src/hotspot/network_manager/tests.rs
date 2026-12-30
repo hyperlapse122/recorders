@@ -415,3 +415,57 @@ fn recovery_after_a_crash_works_when_the_daemon_already_cleaned_up() {
     daemon.switcher(&dir).recover().unwrap();
     assert!(daemon.take_log().is_empty());
 }
+
+/// NetworkManager, which starts to reconnect the earlier network by itself as
+/// soon as the recorder's connection is gone.
+struct Autoconnects(NetworkManager<Daemon>, Daemon);
+
+impl System for Autoconnects {
+    fn adapters(&mut self) -> Result<Vec<Adapter>, PlatformError> {
+        self.0.adapters()
+    }
+
+    fn join(
+        &mut self,
+        record: &Recovery,
+        password: &str,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(), PlatformError> {
+        self.0.join(record, password, cancelled)
+    }
+
+    fn release(&mut self, record: &Recovery) -> Result<(), PlatformError> {
+        self.0.release(record)?;
+        *lock(&self.1.0.active) = vec![(OLD, ACTIVATING, OLD_UUID.into())];
+        let daemon = self.1.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            lock(&daemon.0.active)[0].1 = ACTIVATED;
+        });
+        Ok(())
+    }
+
+    fn elsewhere(&mut self, record: &Recovery) -> Result<bool, PlatformError> {
+        self.0.elsewhere(record)
+    }
+
+    fn rejoin(&mut self, record: &Recovery, previous: &[u8]) -> Result<(), PlatformError> {
+        self.0.rejoin(record, previous)
+    }
+}
+
+/// The activation can still fail, and then the record has to be there.
+#[test]
+fn leave_does_not_succeed_while_the_earlier_network_is_still_connecting() {
+    let (daemon, dir) = (Daemon::new(true), folder());
+    let system = NetworkManager {
+        bus: daemon.clone(),
+        held: None,
+        moved: false,
+    };
+    let system = Autoconnects(system, daemon.clone());
+    let mut switcher = Switcher::new(Some(dir.path().into()), system);
+    switcher.join(SSID.into(), PASSWORD, &|| false).unwrap();
+    switcher.leave().unwrap();
+    assert_eq!(lock(&daemon.0.active)[0].1, ACTIVATED);
+}

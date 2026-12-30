@@ -1,4 +1,4 @@
-use std::{collections::VecDeque, time::Instant};
+use std::collections::VecDeque;
 
 use futures_lite::future::{block_on, or, poll_once};
 use recorders_core::{Clock, SystemClock, WriteKind};
@@ -358,4 +358,46 @@ fn a_lost_link_is_closed_and_can_be_opened_again() {
         peripheral.disconnect().await.unwrap();
     });
     assert_eq!(state.log()[3..], ["open x", "closing x", "closed x"]);
+}
+
+#[test]
+fn a_short_scan_does_not_wait_for_a_long_one() {
+    let (state, bluetooth) = desktop();
+    block_on(async {
+        let mut long = std::pin::pin!(bluetooth.scan(Vec::new(), Duration::from_secs(30)));
+        assert!(poll_once(long.as_mut()).await.is_none());
+        state.wait_for("start");
+        let short = bluetooth.scan(Vec::new(), Duration::from_millis(50)).await;
+        assert_eq!(short, Ok(Vec::new()));
+        // It neither stopped the long one nor started another.
+        assert!(poll_once(long.as_mut()).await.is_none());
+        assert_eq!(state.log(), ["start"]);
+    });
+    state.wait_for("stop");
+}
+
+#[test]
+fn a_failure_of_the_radio_ends_every_scan() {
+    let (state, bluetooth) = desktop();
+    lock(&state.news).push_back(Err(failed("off")));
+    let air = bluetooth.0.clone();
+    // The scan waits for its turn until both callers listen.
+    let turn = air.scanning.try_lock().unwrap();
+    block_on(async {
+        let mut first = std::pin::pin!(bluetooth.scan(Vec::new(), Duration::from_secs(30)));
+        let mut second = std::pin::pin!(bluetooth.scan(Vec::new(), Duration::from_secs(30)));
+        assert!(poll_once(first.as_mut()).await.is_none());
+        assert!(poll_once(second.as_mut()).await.is_none());
+        let listeners = || {
+            lock(&air.shared_scan)
+                .as_ref()
+                .map_or(0, |scan| scan.listeners.len())
+        };
+        while listeners() < 2 {
+            std::thread::yield_now();
+        }
+        drop(turn);
+        assert_eq!(first.await, Err(failed("off")));
+        assert_eq!(second.await, Err(failed("off")));
+    });
 }

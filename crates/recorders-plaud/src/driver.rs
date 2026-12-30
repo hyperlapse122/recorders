@@ -8,7 +8,7 @@ use recorders_core::{
 use crate::{
     MODEL, PlaudAccount,
     advertisement::{Advertised, COMPANY},
-    session::{PlaudSession, open_link},
+    session::{PlaudSession, open_link, refused},
     wire,
 };
 
@@ -59,12 +59,16 @@ impl DeviceDriver for PlaudDriver {
         if register && if_unregistered != IfUnregistered::Register {
             return Err(RecorderError::NotRegistered);
         }
+        if recorder.registered.is_none() && if_unregistered != IfUnregistered::Register {
+            return Err(refused("it does not say whether it has an owner"));
+        }
         let signature = operation.race(account.signature(serial)).await?;
         if register {
             let firmware = advertised(&recorder.advertisement).map_or(0, |found| found.firmware);
             operation.race(account.register(serial, firmware)).await?;
         }
         let mut attempt = 1;
+        let mut was_rejected = false;
         let session = loop {
             let link = open_link(&context, &recorder, operation).await?;
             let begun =
@@ -75,7 +79,9 @@ impl DeviceDriver for PlaudDriver {
                 Ok(session) => break session,
                 Err(RecorderError::NoReply | RecorderError::Disconnected { .. })
                     if attempt < ATTEMPTS => {}
-                Err(RecorderError::Unauthorized) if attempt < 2 => {}
+                Err(RecorderError::Unauthorized) if attempt < ATTEMPTS && !was_rejected => {
+                    was_rejected = true;
+                }
                 Err(error) => return Err(error),
             }
             attempt += 1;

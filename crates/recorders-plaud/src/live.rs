@@ -5,7 +5,7 @@ use std::{
 };
 
 use event_listener::Event;
-use recorders_core::{Context, Load, Operation, Recorder, RecorderError, Result};
+use recorders_core::{CancelToken, Context, Load, Operation, Recorder, RecorderError, Result};
 
 use crate::{
     audio::LiveDecoder,
@@ -176,6 +176,8 @@ impl PlaudLiveAudio {
                 },
             )
             .await?;
+        // A cancelled start can still succeed, and `stop` has to work then.
+        let recorder = recorder.with_cancel(CancelToken::new());
         Ok(Self { recorder, shared })
     }
 }

@@ -422,9 +422,8 @@ impl Session for PlaudSession {
             .await?;
         let name = self.optional(operation, &wire::NAME, &[], |_| true).await?;
         Ok(Status {
-            name: name
-                .filter(|name| !name.is_empty())
-                .or_else(|| Some(MODEL.into())),
+            // A recorder without a name advertises the product name.
+            name: name.map(|name| if name.is_empty() { MODEL.into() } else { name }),
             firmware: Some(format!("V{}", self.firmware)),
             battery: battery_level.map(|(charging, percent)| battery(charging, percent)),
             storage: storage.map(|(free_bytes, total_bytes)| Storage {

@@ -342,7 +342,7 @@ fn a_status_can_miss_what_the_firmware_does_not_know() {
         });
         let status = recorder.status().await.unwrap();
         assert_eq!((status.battery, status.storage), (None, None));
-        assert_eq!(status.name.as_deref(), Some("Plaud Note Pro"));
+        assert_eq!(status.name, None);
     });
 }
 

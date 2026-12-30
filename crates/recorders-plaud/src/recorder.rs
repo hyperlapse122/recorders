@@ -224,7 +224,9 @@ impl PlaudRecorder {
                 ))
             })
             .await?;
-        account.newer_firmware(&serial, firmware).await
+        self.0
+            .unless_cancelled(account.newer_firmware(&serial, firmware))
+            .await
     }
 }
 

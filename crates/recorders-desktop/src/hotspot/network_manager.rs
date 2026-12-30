@@ -96,13 +96,15 @@ impl Client {
             .map_err(bus_error)
     }
 
-    /// The UUID of the profile that the device uses, or is about to use.
-    fn current(&self, device: &str) -> zbus::Result<Option<String>> {
+    /// The connection that the device has or is about to have, and the UUID of
+    /// its profile.
+    fn current(&self, device: &str) -> zbus::Result<Option<(OwnedObjectPath, String)>> {
         let active: OwnedObjectPath = self.get(device, DEVICE, "ActiveConnection")?;
         if active.as_str() == "/" {
             return Ok(None);
         }
-        self.get(active.as_str(), ACTIVE, "Uuid").map(Some)
+        let uuid = self.get(active.as_str(), ACTIVE, "Uuid")?;
+        Ok(Some((active, uuid)))
     }
 
     fn profile(&self, uuid: &str) -> Result<Option<OwnedObjectPath>, PlatformError> {
@@ -203,7 +205,7 @@ impl<B: Bus> System for NetworkManager<B> {
                 id: client.get(path, DEVICE, "Interface").map_err(bus_error)?,
                 prior: match client.current(path) {
                     Ok(None) if state == DEVICE_DISCONNECTED => Prior::Disconnected,
-                    Ok(Some(uuid)) if state == DEVICE_ACTIVATED => {
+                    Ok(Some((_, uuid))) if state == DEVICE_ACTIVATED => {
                         Prior::Connected(uuid.into_bytes())
                     }
                     _ => Prior::Unknown,
@@ -313,13 +315,11 @@ impl<B: Bus> System for NetworkManager<B> {
         let previous = std::str::from_utf8(previous).map_err(failed)?;
         let client = self.client()?;
         let device = client.device(&record.adapter)?;
-        if client
-            .current(device.as_str())
-            .map_err(bus_error)?
-            .as_deref()
-            == Some(previous)
+        if let Some((active, uuid)) = client.current(device.as_str()).map_err(bus_error)?
+            && uuid == previous
         {
-            return Ok(());
+            // NetworkManager can have begun to connect by itself.
+            return client.wait_active(&active, &|| false);
         }
         let profile = client
             .profile(previous)?
