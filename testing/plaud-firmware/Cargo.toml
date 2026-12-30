@@ -1,0 +1,27 @@
+[package]
+name = "plaud-firmware"
+description = "The unmodified application of a Plaud Note Pro on an emulated board, for tests of the driver"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+async-io.workspace = true
+async-signal = "0.2.15"
+event-listener.workspace = true
+futures-channel.workspace = true
+futures-lite.workspace = true
+getrandom.workspace = true
+lexopt = "0.3.2"
+recorders-core.workspace = true
+recorders-plaud = { path = "../../crates/recorders-plaud", version = "0.1.0", features = ["testing"] }
+sha2.workspace = true
+tempfile = "3.27.0"
+
+[dev-dependencies]
+plaud-simulator = { path = "../plaud-simulator" }
+
+[lints]
+workspace = true
