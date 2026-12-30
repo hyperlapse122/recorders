@@ -5,6 +5,7 @@ use std::{
     time::Duration,
 };
 
+use futures_channel::oneshot;
 use futures_lite::future::or;
 
 use crate::{
@@ -58,7 +59,7 @@ impl Context {
 
     /// Waits, unless the operation has to stop.
     pub async fn sleep(&self, operation: &Operation, duration: Duration) -> Result<()> {
-        let deadline = self.now() + duration;
+        let deadline = self.now().saturating_add(duration);
         operation
             .race(async {
                 self.0.clock.sleep_until(deadline).await;
@@ -75,7 +76,7 @@ impl Context {
         limit: Duration,
         future: impl Future<Output = Result<T>>,
     ) -> Result<T> {
-        let deadline = self.now() + limit;
+        let deadline = self.now().saturating_add(limit);
         operation
             .race(or(future, async {
                 self.0.clock.sleep_until(deadline).await;
@@ -100,7 +101,7 @@ impl Context {
         limit: Duration,
     ) -> Result<Link> {
         self.close().await;
-        let peripheral = self.0.bluetooth.peripheral(peripheral.to_owned())?;
+        let peripheral = self.find(operation, peripheral.to_owned(), limit).await?;
         *lock(&self.0.open) = Some(peripheral.clone());
         let connect = async { Ok(peripheral.connect(profile.clone()).await?) };
         if let Err(error) = self.limited(operation, limit, connect).await {
@@ -112,6 +113,36 @@ impl Context {
             peripheral,
             pending: None,
         })
+    }
+
+    /// Asks the platform on another thread, because nothing can interrupt a
+    /// call that is not async. The limit is real time: a simulated clock does
+    /// not wait for other threads.
+    async fn find(
+        &self,
+        operation: &Operation,
+        peripheral: String,
+        limit: Duration,
+    ) -> Result<Arc<dyn Peripheral>> {
+        let bluetooth = self.0.bluetooth.clone();
+        let (sender, receiver) = oneshot::channel();
+        std::thread::Builder::new()
+            .name("recorder-lookup".into())
+            .spawn(move || sender.send(bluetooth.peripheral(peripheral)))
+            .map_err(|error| RecorderError::Platform {
+                reason: error.to_string(),
+            })?;
+        let found = async {
+            let found = receiver.await.map_err(|_| RecorderError::Platform {
+                reason: "the platform panicked".into(),
+            })?;
+            Ok(found?)
+        };
+        let overdue = async {
+            async_io::Timer::after(limit).await;
+            Err(RecorderError::NoReply)
+        };
+        operation.race(or(found, overdue)).await
     }
 
     /// Closes the open link, if any.
@@ -191,8 +222,8 @@ pub struct Link {
 
 impl Link {
     /// The largest value that [`write`](Self::write) accepts.
-    pub fn max_write(&self, kind: WriteKind) -> Result<usize> {
-        Ok(self.peripheral.max_write(kind)? as usize)
+    pub async fn max_write(&self, kind: WriteKind) -> Result<usize> {
+        Ok(self.settled(self.peripheral.max_write(kind)).await? as usize)
     }
 
     /// Writes one value. A write that started is never cancelled. One that

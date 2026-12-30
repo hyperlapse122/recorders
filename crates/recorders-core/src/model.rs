@@ -1,4 +1,4 @@
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::Advertisement;
 
@@ -98,11 +98,30 @@ pub struct Recording {
     /// The size on the recorder, which can differ from the downloaded file.
     pub bytes: u64,
     /// When the recording started.
+    ///
+    /// The core rounds it and `duration` to milliseconds, because Swift keeps
+    /// both as floating-point numbers.
     pub started_at: SystemTime,
     /// The length, when the recorder lists it.
     pub duration: Option<Duration>,
     /// The CRC-32 of the stored bytes, when the recorder lists it.
     pub crc32: Option<u32>,
+}
+
+impl Recording {
+    /// Rounds the times, so that a recording equals itself after a detour
+    /// through Swift.
+    pub(crate) fn rounded(mut self) -> Self {
+        let round = |time: Duration| {
+            let millis = time.saturating_add(Duration::from_micros(500)).as_millis();
+            Duration::from_millis(millis.try_into().unwrap_or(u64::MAX))
+        };
+        if let Ok(time) = self.started_at.duration_since(UNIX_EPOCH) {
+            self.started_at = UNIX_EPOCH + round(time);
+        }
+        self.duration = self.duration.map(round);
+        self
+    }
 }
 
 /// Something that happened on the recorder.
@@ -130,6 +149,12 @@ pub enum Event {
     },
     /// A deletion was confirmed, even when its caller no longer waits.
     Deleted {
+        /// The [`Recording::id`].
+        id: String,
+    },
+    /// A deletion was sent, but not confirmed. List the recordings again after
+    /// connecting. A caller that still waits gets `UnknownOutcome` as well.
+    DeleteUnconfirmed {
         /// The [`Recording::id`].
         id: String,
     },

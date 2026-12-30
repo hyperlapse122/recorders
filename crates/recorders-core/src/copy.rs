@@ -3,12 +3,12 @@ use std::{
     io::{self, ErrorKind, Read},
     path::{Path, PathBuf},
     sync::Arc,
-    time::UNIX_EPOCH,
+    time::{Duration, UNIX_EPOCH},
 };
 
 use sha2::{Digest, Sha256};
 
-use crate::{Context, Operation, Partial, RecorderError, Recording, Result, Session};
+use crate::{Context, Event, Operation, Partial, RecorderError, Recording, Result, Session};
 
 /// Proof that a checked copy of one recording is on disk.
 ///
@@ -133,10 +133,11 @@ fn remove(path: &Path) -> Result<()> {
 /// A partial file is `<id>-<identity>.partial`. A finished one is
 /// `<id>-<identity>-<content>.<extension>`, where `identity` is a hash of the
 /// recorder and every field of the recording, and `content` is a hash of the
-/// file. A later process can therefore check the file without a second one
-/// next to it.
+/// file together with `identity`. A later process can therefore check the file
+/// without a second one next to it, also when files were renamed.
 struct Files {
     directory: PathBuf,
+    identity: String,
     stem: String,
 }
 
@@ -153,8 +154,11 @@ impl Files {
             .unwrap_or_default()
             .as_millis();
         let identity = format!(
-            "{serial}\0{}\0{}\0{started_at}\0{:?}",
-            recording.id, recording.bytes, recording.crc32,
+            "{serial}\0{}\0{}\0{started_at}\0{:?}\0{:?}",
+            recording.id,
+            recording.bytes,
+            recording.duration.as_ref().map(Duration::as_millis),
+            recording.crc32,
         );
         let id: String = recording
             .id
@@ -162,11 +166,20 @@ impl Files {
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
             .take(64)
             .collect();
-        let hash = hex(&Sha256::digest(identity)[..8]);
+        let hash = hex(&Sha256::digest(&identity)[..8]);
         Ok(Self {
             directory: directory.to_owned(),
             stem: format!("{id}-{hash}"),
+            identity,
         })
+    }
+
+    fn content(&self, digest: &[u8; 32]) -> String {
+        let hash = Sha256::new()
+            .chain_update(digest)
+            .chain_update(&self.identity)
+            .finalize();
+        hex(&hash[..8])
     }
 
     fn temporary(&self, extension: &str) -> PathBuf {
@@ -174,7 +187,7 @@ impl Files {
     }
 
     fn finished(&self, digest: &[u8; 32], extension: &str) -> PathBuf {
-        let content = hex(&digest[..8]);
+        let content = self.content(digest);
         self.directory
             .join(format!("{}-{content}.{extension}", self.stem))
     }
@@ -189,13 +202,22 @@ impl Files {
                 .and_then(|name| name.strip_prefix(&self.stem)?.strip_prefix('-'));
             let Some(content) = content else { continue };
             if let Some(digest) = digest(&path, operation)?
-                && hex(&digest[..8]) == content
+                && self.content(&digest) == content
             {
                 return Ok(Some((path, digest)));
             }
         }
         Ok(None)
     }
+}
+
+/// Lists the recordings with rounded times.
+pub(crate) async fn recordings(
+    session: &mut dyn Session,
+    operation: &Operation,
+) -> Result<Vec<Recording>> {
+    let listed = session.recordings(operation).await?;
+    Ok(listed.into_iter().map(Recording::rounded).collect())
 }
 
 /// Copies one recording into `directory`. Any existing partial file is continued.
@@ -207,9 +229,10 @@ pub(crate) async fn download(
     recording: Recording,
     directory: &Path,
 ) -> Result<VerifiedCopy> {
+    let recording = recording.rounded();
     let files = Files::new(directory, serial, &recording)?;
     // A listing cannot be interrupted: its late replies would confuse the next command.
-    let listed = session.recordings(&operation.wind_down()).await?;
+    let listed = recordings(session, &operation.wind_down()).await?;
     if !listed.contains(&recording) {
         return Err(RecorderError::RecordingChanged);
     }
@@ -238,9 +261,15 @@ pub(crate) async fn download(
 
     let output = files.temporary("unverified");
     let finished = check(&partial_path, &recording, operation)
-        .and_then(|()| session.finish(&recording, &partial_path, &output));
-    let extension = match finished {
-        Ok(extension) => extension,
+        .and_then(|()| session.finish(&recording, &partial_path, &output))
+        .and_then(|extension| {
+            let digest = digest(&output, operation)?.ok_or_else(|| RecorderError::Storage {
+                reason: "the finished file is gone".into(),
+            })?;
+            Ok((digest, extension))
+        });
+    let (digest, extension) = match finished {
+        Ok(finished) => finished,
         Err(error) => {
             if matches!(error, RecorderError::InvalidData { .. }) {
                 // The next attempt has to start over.
@@ -250,9 +279,6 @@ pub(crate) async fn download(
             return Err(error);
         }
     };
-    let digest = digest(&output, operation)?.ok_or_else(|| RecorderError::Storage {
-        reason: "the finished file is gone".into(),
-    })?;
     let path = files.finished(&digest, extension);
     File::options()
         .write(true)
@@ -284,34 +310,81 @@ fn check(path: &Path, recording: &Recording, operation: &Operation) -> Result<()
     }
 }
 
-/// Deletes a recording that `copy` proves to be on disk. Returns false when it
-/// was already gone.
+/// A deletion that was sent. Reports it as unconfirmed unless something better
+/// is known, also when the driver panics or takes too long.
+struct Sent<'a> {
+    context: &'a Context,
+    id: &'a str,
+    outcome: Option<Event>,
+}
+
+impl Drop for Sent<'_> {
+    fn drop(&mut self) {
+        if let Some(outcome) = self.outcome.take() {
+            self.context.emit(outcome);
+        }
+    }
+}
+
+impl<'a> Sent<'a> {
+    fn new(context: &'a Context, id: &'a str) -> Self {
+        let outcome = Some(Event::DeleteUnconfirmed { id: id.to_owned() });
+        Self {
+            context,
+            id,
+            outcome,
+        }
+    }
+
+    fn refused(mut self) {
+        self.outcome = None;
+    }
+
+    fn confirmed(mut self) {
+        let id = self.id.to_owned();
+        self.outcome = Some(Event::Deleted { id });
+    }
+}
+
+/// Deletes a recording that `copy` proves to be on disk. Succeeds when it is
+/// already gone.
 pub(crate) async fn delete(
     session: &mut dyn Session,
+    context: &Context,
     operation: &Operation,
     serial: &str,
     copy: &VerifiedCopy,
-) -> Result<bool> {
-    copy.check(serial, operation)?;
+) -> Result<()> {
     let recording = &copy.recording;
-    let listed = session.recordings(operation).await?;
-    match listed.iter().find(|listed| listed.id == recording.id) {
-        None => return Ok(false),
-        Some(listed) if listed != recording => return Err(RecorderError::RecordingChanged),
-        Some(_) => {}
+    let listed = recordings(session, operation).await?;
+    let listed = listed.iter().find(|listed| listed.id == recording.id);
+    if listed.is_some_and(|listed| listed != recording) {
+        return Err(RecorderError::RecordingChanged);
+    }
+    // Last, so that nothing waits between this check and the command.
+    copy.check(serial, operation)?;
+    if listed.is_none() {
+        return Ok(());
     }
     operation.commit()?;
+    let sent = Sent::new(context, &recording.id);
     match session.delete(recording, operation).await {
         Err(
             error @ (RecorderError::Refused { .. }
             | RecorderError::Busy
             | RecorderError::Unsupported { .. }),
-        ) => return Err(error),
+        ) => {
+            sent.refused();
+            return Err(error);
+        }
         Err(_) => return Err(RecorderError::UnknownOutcome),
         Ok(()) => {}
     }
-    match session.recordings(operation).await {
-        Ok(left) if left.iter().all(|left| left.id != recording.id) => Ok(true),
+    match recordings(session, operation).await {
+        Ok(left) if left.iter().all(|left| left.id != recording.id) => {
+            sent.confirmed();
+            Ok(())
+        }
         _ => Err(RecorderError::UnknownOutcome),
     }
 }

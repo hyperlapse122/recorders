@@ -42,7 +42,7 @@ class Air(val simulator: ToySimulator) : Bluetooth, Peripheral, Hotspot {
         changes.update { it + 1 }
     }
 
-    override fun maxWrite(kind: WriteKind): UInt = 180u
+    override suspend fun maxWrite(kind: WriteKind): UInt = 180u
 
     override suspend fun write(data: ByteArray, kind: WriteKind) {
         simulator.write(data)

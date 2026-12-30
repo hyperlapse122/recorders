@@ -219,10 +219,10 @@ impl ToySimulator {
             ["LIST"] => {
                 for (index, stored) in state.recordings.iter().enumerate() {
                     let entry = format!(
-                        "ENTRY {} {} {} {}",
+                        "ENTRY {} {} {} 61040 {}",
                         stored.id,
                         stored.data.len(),
-                        1_790_000_000 - index * 3600,
+                        1_790_000_000_123_u64 - index as u64 * 3_600_000,
                         crc32fast::hash(&stored.data)
                     );
                     state.replies.push_back(entry.into_bytes());

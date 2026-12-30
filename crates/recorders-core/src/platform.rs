@@ -54,8 +54,8 @@ pub enum WriteKind {
 
 /// Finds Bluetooth LE peripherals.
 ///
-/// The core calls platform traits from its own threads, outside any async
-/// runtime. It drops a call that is no longer needed, which cancels the Swift
+/// The core calls platform traits outside any async runtime: `scan` from the
+/// executor that awaits `discover`, and the rest from its own threads. It drops a call that is no longer needed, which cancels the Swift
 /// `Task` or the Kotlin coroutine that runs it.
 #[cfg_attr(feature = "uniffi", uniffi::export(rust, foreign))]
 #[async_trait]
@@ -94,7 +94,7 @@ pub trait Peripheral: Send + Sync {
     async fn disconnect(&self) -> Result<(), PlatformError>;
 
     /// The largest value that [`write`](Self::write) accepts.
-    fn max_write(&self, kind: WriteKind) -> Result<u32, PlatformError>;
+    async fn max_write(&self, kind: WriteKind) -> Result<u32, PlatformError>;
 
     /// Writes one value to the profile's write characteristic.
     async fn write(&self, data: Vec<u8>, kind: WriteKind) -> Result<(), PlatformError>;

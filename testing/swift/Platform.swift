@@ -82,7 +82,7 @@ final class Air: RecordersBluetooth, RecordersPeripheral, RecordersHotspot, @unc
     signal.raise()
   }
 
-  func maxWrite(kind: RecordersWriteKind) throws -> UInt32 { 180 }
+  func maxWrite(kind: RecordersWriteKind) async throws -> UInt32 { 180 }
 
   func write(data: Data, kind: RecordersWriteKind) async throws {
     simulator.write(data: data)

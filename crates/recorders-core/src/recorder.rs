@@ -102,7 +102,7 @@ impl Recorder {
 
     /// Lists the stored recordings, newest first.
     pub async fn recordings(&self) -> Result<Vec<Recording>> {
-        self.command(async |session, operation| session.recordings(operation).await)
+        self.command(async |session, operation| copy::recordings(session, operation).await)
             .await
     }
 
@@ -110,6 +110,9 @@ impl Recorder {
     ///
     /// It never delays another call. Each event goes to one waiting caller, so
     /// read events in one place. Fails with `Disconnected` after the last one.
+    ///
+    /// In Kotlin, call `ensureActive()` first in a loop. A coroutine that is
+    /// already cancelled still takes an event and then loses it.
     pub async fn next_event(&self) -> Result<Event> {
         let events = &self.connection.0.events;
         events.next(self.cancel.as_deref()).await
@@ -149,8 +152,9 @@ impl Recorder {
     ///
     /// First compares the listing and the local file with `copy`. Succeeds
     /// when the recording is already gone. Cancelling prevents the deletion
-    /// until the command is sent. After that, [`Event::Deleted`] reports a
-    /// success to an application that stopped waiting.
+    /// until the command is sent. After that, [`Event::Deleted`] or
+    /// [`Event::DeleteUnconfirmed`] tells the outcome to an application that
+    /// stopped waiting.
     pub async fn delete(&self, copy: Arc<VerifiedCopy>) -> Result<()> {
         let serial = self.serial.clone();
         self.connection
@@ -159,10 +163,7 @@ impl Recorder {
                 Load::Command,
                 self.cancel.clone(),
                 async move |session, context, operation| {
-                    if copy::delete(session, operation, &serial, &copy).await? {
-                        let id = copy.recording().id;
-                        context.emit(Event::Deleted { id });
-                    }
+                    copy::delete(session, context, operation, &serial, &copy).await?;
                     Ok(())
                 },
             )

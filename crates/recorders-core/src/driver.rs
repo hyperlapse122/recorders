@@ -1,10 +1,10 @@
-use std::{any::Any, fmt, fs, path::Path, sync::Arc};
+use std::{any::Any, fmt, path::Path, sync::Arc};
 
 use async_trait::async_trait;
 
 use crate::{
     Advertisement, Context, DiscoveredRecorder, IfUnregistered, Operation, Partial, Phase,
-    Recording, Result, Status, copy::storage,
+    Recording, Result, Status,
 };
 
 /// A family of recorders, together with the owner's credentials.
@@ -112,18 +112,17 @@ pub trait Session: Any {
     /// Turns the complete `partial` file into the file for the application at
     /// `output`, and returns its file name extension.
     ///
-    /// The core already compared the CRC-32 when the recording has one. Verify
-    /// the data here when it has none, and decrypt or convert it. Fail with
-    /// `InvalidData` to make the next download start over.
+    /// Decrypt or convert it as needed, and leave `partial` as it is. The core
+    /// already compared the CRC-32 when the recording has one. **Without one,
+    /// only this method can notice damaged data**, and the original may be
+    /// deleted after it succeeds. Fail with `InvalidData` to make the next
+    /// download start over.
     fn finish(
         &mut self,
-        _recording: &Recording,
+        recording: &Recording,
         partial: &Path,
         output: &Path,
-    ) -> Result<&'static str> {
-        fs::rename(partial, output).map_err(storage)?;
-        Ok("bin")
-    }
+    ) -> Result<&'static str>;
 
     /// Sends the command that deletes a recording, and waits for the reply.
     ///

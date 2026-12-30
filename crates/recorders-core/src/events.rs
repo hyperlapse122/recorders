@@ -34,7 +34,8 @@ impl EventQueue {
             }
             state.waiting.push_back(event);
         }
-        self.changed.notify(1);
+        // Not one: that wakes nobody while an earlier wake-up is still on its way.
+        self.changed.notify(usize::MAX);
     }
 
     pub(crate) fn end(&self, reason: String) {

@@ -123,7 +123,7 @@ impl Peripheral for Air {
         Ok(())
     }
 
-    fn max_write(&self, _: WriteKind) -> std::result::Result<u32, PlatformError> {
+    async fn max_write(&self, _: WriteKind) -> std::result::Result<u32, PlatformError> {
         Ok(180)
     }
 

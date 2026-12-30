@@ -43,12 +43,12 @@ fn recording(entry: &str) -> Option<Recording> {
     let id = words.next()?.to_owned();
     let mut number = || words.next()?.parse::<u64>().ok();
     let bytes = number()?;
-    let started_at = UNIX_EPOCH + Duration::from_secs(number()?);
+    let started_at = UNIX_EPOCH + Duration::from_millis(number()?);
     Some(Recording {
         id,
         bytes,
         started_at,
-        duration: None,
+        duration: Some(Duration::from_millis(number()?)),
         crc32: Some(number()?.try_into().ok()?),
     })
 }

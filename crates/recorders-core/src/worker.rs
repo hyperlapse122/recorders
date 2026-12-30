@@ -137,8 +137,9 @@ impl Shared {
         self.changed.notify(usize::MAX);
     }
 
-    pub(crate) async fn ended(&self) {
-        self.when(|state| state.ended.as_ref().map(|_| ())).await;
+    /// Waits for the end of the connection, and returns its reason.
+    pub(crate) async fn ended(&self) -> String {
+        self.when(|state| state.ended.clone()).await
     }
 
     async fn when<T>(&self, mut ready: impl FnMut(&mut State) -> Option<T>) -> T {
@@ -169,7 +170,7 @@ impl Shared {
         cancel: Option<Arc<CancelToken>>,
         call: impl AsyncFnOnce(&mut dyn Session, &Context, &Operation) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let operation = Arc::new(Operation::default());
+        let operation = Arc::new(Operation::new(cancel.clone()));
         let (sender, receiver) = oneshot::channel();
         self.submit(Job {
             operation: operation.clone(),
@@ -196,7 +197,7 @@ impl Shared {
             let operation = operation.clone();
             move || shared.cancel(&operation)
         };
-        answer(receiver, &operation, cancel, stop).await
+        answer(receiver, self, &operation, cancel, stop).await
     }
 }
 
@@ -213,6 +214,7 @@ impl<F: Fn()> Drop for OnDrop<F> {
 /// keeps waiting, or when this future is dropped.
 async fn answer<T>(
     receiver: oneshot::Receiver<Result<T>>,
+    shared: &Shared,
     operation: &Operation,
     cancel: Option<Arc<CancelToken>>,
     stop: impl Fn(),
@@ -224,7 +226,19 @@ async fn answer<T>(
         std::future::pending().await
     })
     .await;
-    answer.unwrap_or_else(|_| Err(operation.abandoned()))
+    if let Ok(answer) = answer {
+        return answer;
+    }
+    // The operation went away: withdrawn, or lost with the connection.
+    if !operation.is_committed() {
+        operation.check()?;
+    }
+    let reason = shared.ended().await;
+    Err(if operation.is_committed() {
+        RecorderError::UnknownOutcome
+    } else {
+        RecorderError::Disconnected { reason }
+    })
 }
 
 /// Everything that a new connection needs.
@@ -241,7 +255,8 @@ pub(crate) struct Connect {
 impl Connect {
     /// Starts the connection's thread and waits until the driver connected.
     pub(crate) async fn start(self, cancel: Option<Arc<CancelToken>>) -> Result<Arc<Recorder>> {
-        let operation = Arc::new(Operation::default());
+        let operation = Arc::new(Operation::new(cancel.clone()));
+        let shared = self.shared.clone();
         let (sender, receiver) = oneshot::channel();
         let connecting = operation.clone();
         std::thread::Builder::new()
@@ -250,7 +265,7 @@ impl Connect {
             .map_err(|error| RecorderError::Platform {
                 reason: error.to_string(),
             })?;
-        answer(receiver, &operation, cancel, || {
+        answer(receiver, &shared, &operation, cancel, || {
             operation.stop(Stop::Cancelled);
         })
         .await
@@ -350,8 +365,11 @@ impl Connect {
                     let listened = self.unless_closed(session.listen(&operation)).await;
                     lock(&self.shared.state).listening = None;
                     match listened {
-                        _ if operation.is_stopped() => {}
                         None => return ("the driver did not stop in time".into(), None),
+                        Some(Err(error)) if error.ends_connection() => {
+                            return (error.to_string(), None);
+                        }
+                        _ if operation.is_stopped() => {}
                         Some(Ok(())) => may_listen = false,
                         Some(Err(error)) => return (error.to_string(), None),
                     }

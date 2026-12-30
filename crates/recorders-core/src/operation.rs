@@ -1,9 +1,12 @@
-use std::{future::Future, sync::Mutex};
+use std::{
+    future::Future,
+    sync::{Arc, Mutex},
+};
 
 use event_listener::Event;
 use futures_lite::future::or;
 
-use crate::{Load, RecorderError, Result, lock};
+use crate::{CancelToken, Load, RecorderError, Result, lock};
 
 /// Why an operation has to stop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,15 +47,34 @@ struct State {
 /// [`Context::limited`](crate::Context::limited) return early on that flag.
 #[derive(Debug, Default)]
 pub struct Operation {
+    /// Read directly, because the caller may be too busy to pass a cancellation on.
+    token: Option<Arc<CancelToken>>,
     state: Mutex<State>,
     changed: Event,
 }
 
 impl Operation {
+    pub(crate) fn new(token: Option<Arc<CancelToken>>) -> Self {
+        Self {
+            token,
+            ..Self::default()
+        }
+    }
+
+    fn is_token_cancelled(&self) -> bool {
+        self.token
+            .as_ref()
+            .is_some_and(|token| token.is_cancelled())
+    }
+
     /// Fails when the operation has to stop.
     pub fn check(&self) -> Result<()> {
-        match lock(&self.state).stop {
+        let state = lock(&self.state);
+        match state.stop {
             Some(stop) => Err(stop.error()),
+            None if !state.shielded && !state.committed && self.is_token_cancelled() => {
+                Err(Stop::Cancelled.error())
+            }
             None => Ok(()),
         }
     }
@@ -88,7 +110,7 @@ impl Operation {
         let mut state = lock(&self.state);
         match state.stop {
             Some(stop) => Err(stop.error()),
-            None if state.withdrawn => Err(Stop::Cancelled.error()),
+            None if state.withdrawn || self.is_token_cancelled() => Err(Stop::Cancelled.error()),
             None => {
                 state.committed = true;
                 Ok(())
@@ -112,6 +134,9 @@ impl Operation {
     pub(crate) fn begin(&self, load: Load) -> bool {
         let mut state = lock(&self.state);
         state.shielded = load == Load::Command;
+        if state.stop.is_none() && self.is_token_cancelled() {
+            state.stop = Some(Stop::Cancelled);
+        }
         state.stop.is_none()
     }
 
@@ -134,13 +159,7 @@ impl Operation {
         self.changed.notify(usize::MAX);
     }
 
-    /// The caller's result when the operation went away without an answer.
-    pub(crate) fn abandoned(&self) -> RecorderError {
-        let state = lock(&self.state);
-        if state.committed {
-            RecorderError::UnknownOutcome
-        } else {
-            state.stop.unwrap_or(Stop::Closing).error()
-        }
+    pub(crate) fn is_committed(&self) -> bool {
+        lock(&self.state).committed
     }
 }
