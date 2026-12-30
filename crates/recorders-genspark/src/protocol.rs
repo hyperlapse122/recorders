@@ -56,6 +56,8 @@ pub(crate) enum Message {
         action: Action,
         file: Option<String>,
     },
+    /// The file of the last `Record`, which arrived after a pause.
+    RecordFile(String),
     Audio(Vec<Vec<u8>>),
     /// An answer about storage or Wi-Fi, for the code that asked.
     Storage(Vec<u8>),
@@ -71,6 +73,8 @@ pub(crate) struct Decoder {
     /// Whether the rest of an abandoned message may still arrive. Everything up
     /// to the next message is dropped.
     skipping: bool,
+    /// The recording message that a pause ended. Its last fields may still arrive.
+    shortened: Option<Action>,
     received: u64,
 }
 
@@ -132,12 +136,15 @@ impl Decoder {
     /// Drops the message that is arriving, with what is still to come of it.
     pub(crate) fn abandon(&mut self) {
         self.buffer.clear();
+        self.shortened = None;
         self.skipping = true;
     }
 
-    /// The bytes received so far, while a message is incomplete.
+    /// The bytes received so far, while a message other than live audio is
+    /// incomplete.
     pub(crate) fn incoming(&self) -> Option<u64> {
-        (self.skipping || !self.buffer.is_empty()).then_some(self.received)
+        let is_answer = !self.buffer.is_empty() && !self.buffer.starts_with(b"*DEV#stream#");
+        (self.skipping || is_answer).then_some(self.received)
     }
 
     /// Whether a pause could complete the message that is arriving.
@@ -154,9 +161,27 @@ impl Decoder {
         if self.skipping {
             return Ok(None);
         }
+        if let Some(action) = self.shortened
+            && let Some(first) = self.buffer.first()
+        {
+            if first.is_ascii_digit() && self.buffer.len() <= MAX_TEXT {
+                let Some((length, file)) = late_file(&self.buffer) else {
+                    return Ok(None);
+                };
+                self.shortened = None;
+                self.buffer.drain(..length);
+                // The next recording must not get the name of a stopped one.
+                let file = file.filter(|_| action != Action::Stop);
+                return Ok(Some(file.map_or(Message::Other, Message::RecordFile)));
+            }
+            self.shortened = None;
+        }
         match decode(&self.buffer, after_gap) {
             Ok(Some((length, message))) => {
                 self.buffer.drain(..length);
+                if after_gap && let Message::Record { action, file: None } = &message {
+                    self.shortened = Some(*action);
+                }
                 Ok(Some(message))
             }
             Ok(None) => Ok(None),
@@ -166,6 +191,16 @@ impl Decoder {
             }
         }
     }
+}
+
+/// The last two fields of a recording message, and their length.
+fn late_file(data: &[u8]) -> Option<(usize, Option<String>)> {
+    let mut ends = data.iter().enumerate().filter(|(_, byte)| **byte == b'#');
+    let (number, _) = ends.next()?;
+    let (end, _) = ends.next()?;
+    let file = std::str::from_utf8(&data[number + 1..end]).ok();
+    let file = file.filter(|name| is_file_name(name)).map(str::to_owned);
+    Some((end + 1, file))
 }
 
 fn decode(

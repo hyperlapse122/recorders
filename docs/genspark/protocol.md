@@ -107,7 +107,11 @@ be missing, always after a stop.
 
 - The recorder sometimes does not hear a command. The driver sends it up to four
   times, 1.5 seconds apart, until it is confirmed.
-- A confirmed start is not proof. Only live audio shows that it records.
+- A confirmed start is not proof. Only live audio shows that it records. Audio
+  without the confirmation proves nothing either: it can belong to the recording
+  before.
+- The driver treats audio as a recording whose announcement was lost, unless a
+  recording ended in the last 5 seconds.
 - The answer to an earlier stop can arrive after the next start. Compare the file.
 
 Live audio arrives in `*DEV#stream#<bytes>#<packet size>#` with the packets

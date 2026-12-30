@@ -12,7 +12,7 @@ use crate::{
     live::{GensparkAudio, LiveSource},
     protocol::{Action, Decoder, Message, invalid},
     storage::Entry,
-    take::{Stage, Take},
+    take::{LATE_AUDIO, Stage, Take},
     wifi,
 };
 
@@ -45,6 +45,8 @@ pub(crate) struct GensparkSession {
     pub(crate) recorder: Advertised,
     pub(crate) decoder: Decoder,
     pub(crate) take: Take,
+    /// When the last recording on this link ended.
+    ended_at: Option<Duration>,
     pub(crate) live: LiveSource,
     pub(crate) keys: Arc<Keys>,
     /// The last listing. File numbers are only valid until the next one.
@@ -72,6 +74,7 @@ impl GensparkSession {
             recorder,
             decoder: Decoder::default(),
             take: Take::default(),
+            ended_at: None,
             live: LiveSource::default(),
             keys,
             entries: Vec::new(),
@@ -130,6 +133,7 @@ impl GensparkSession {
     async fn authenticate(&mut self, operation: &Operation, register: bool) -> Result<()> {
         self.decoder = Decoder::default();
         self.end_take();
+        self.ended_at = None;
         let profile = GattProfile {
             service: SERVICE.into(),
             notify: NOTIFY.into(),
@@ -297,6 +301,11 @@ impl GensparkSession {
                 }
             }
             Message::Record { action, file } => self.reported(action, file),
+            Message::RecordFile(file) => {
+                if self.take.stage != Stage::Idle && self.take.file.is_none() {
+                    self.take.file = Some(file);
+                }
+            }
             Message::Audio(packets) => self.heard(packets),
             Message::AppKey { .. } | Message::Bound { .. } | Message::OsType | Message::Other => {}
         }
@@ -316,7 +325,10 @@ impl GensparkSession {
                 self.take.quality = quality;
                 Stage::Starting
             }
-            Action::Resume => Stage::Starting,
+            Action::Resume => {
+                self.take.is_confirmed = false;
+                Stage::Starting
+            }
             Action::Pause => Stage::Paused,
             Action::Stop => Stage::Ending,
         };
@@ -336,6 +348,7 @@ impl GensparkSession {
         if file.is_some() {
             self.take.file = file;
         }
+        self.take.is_confirmed = action != Action::Pause;
         match (action, self.take.stage) {
             (Action::Pause, _) => self.enter(Stage::Paused),
             // It was started without this connection, and the audio may be on its way.
@@ -346,11 +359,18 @@ impl GensparkSession {
     }
 
     fn heard(&mut self, packets: Vec<Vec<u8>>) {
-        // Audio can still arrive after a pause or a stop.
-        if matches!(
-            self.take.stage,
-            Stage::Starting | Stage::Recording | Stage::Silent
-        ) {
+        // Audio can still arrive after a pause or a stop, also when the next start
+        // or resume was already sent.
+        let is_late = match self.take.stage {
+            Stage::Recording | Stage::Silent => false,
+            Stage::Starting => !self.take.is_confirmed,
+            Stage::Paused | Stage::Ending => true,
+            // The message that announced this recording was lost.
+            Stage::Idle => self
+                .ended_at
+                .is_some_and(|ended| self.context.now() < ended + LATE_AUDIO),
+        };
+        if !is_late {
             self.enter(Stage::Recording);
             self.live.push(GensparkAudio::Packets { packets });
         }
@@ -364,6 +384,7 @@ impl GensparkSession {
     fn end_take(&mut self) {
         if self.take.stage != Stage::Idle {
             self.live.push(GensparkAudio::Ended);
+            self.ended_at = Some(self.context.now());
         }
         self.take = Take::default();
     }
@@ -470,6 +491,13 @@ impl GensparkSession {
                 "it confirmed the command, but sent no audio; stop the recording",
             ));
         }
+        // If it did hear the command after all, its audio will tell.
+        match action {
+            Action::Start => self.end_take(),
+            Action::Resume => self.enter(Stage::Paused),
+            Action::Pause | Action::Stop => {}
+        }
+        self.publish();
         Err(RecorderError::NoReply)
     }
 
@@ -588,6 +616,7 @@ impl Session for GensparkSession {
         if self.take.stage != Stage::Paused {
             return Err(refused("no recording is paused"));
         }
+        self.take.is_confirmed = false;
         self.enter(Stage::Starting);
         self.command(operation, Action::Resume).await
     }

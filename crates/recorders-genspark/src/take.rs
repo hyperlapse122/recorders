@@ -7,6 +7,8 @@ use recorders_core::Phase;
 const SETTLE_LIMIT: Duration = Duration::from_secs(5);
 /// How long a recording may be silent. The recorder sends about 50 packets a second.
 const SILENCE_LIMIT: Duration = Duration::from_secs(10);
+/// How long the audio of a recording can still arrive after its end.
+pub(crate) const LATE_AUDIO: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Stage {
@@ -29,6 +31,8 @@ pub(crate) struct Take {
     pub(crate) stage: Stage,
     pub(crate) quality: u8,
     pub(crate) file: Option<String>,
+    /// Whether the recorder confirmed the last start or resume.
+    pub(crate) is_confirmed: bool,
     /// When the stage began, or the last audio arrived.
     pub(crate) since: Duration,
 }
