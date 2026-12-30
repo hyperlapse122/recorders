@@ -1,4 +1,0 @@
-# The committed ROM is compared byte for byte, so the compiler is fixed.
-[toolchain]
-channel = "1.99.1"
-targets = ["thumbv7em-none-eabi"]

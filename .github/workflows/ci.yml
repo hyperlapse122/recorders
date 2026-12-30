@@ -58,19 +58,6 @@ jobs:
       - run: cargo test --locked --workspace
       - run: cargo test --locked --workspace --all-features
 
-  msrv:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - *checkout
-      - name: Install the oldest supported Rust version
-        run: |
-          version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
-          rustup toolchain install "$version" --profile minimal
-          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
-      - *cache
-      - run: cargo check --locked --workspace --all-features
-
   mobile:
     strategy:
       fail-fast: false
@@ -180,7 +167,7 @@ jobs:
   # The one check that the branch rules require.
   passed:
     if: always()
-    needs: [lint, test, msrv, mobile, bindings, example-android, example-apple, firmware-rom, dependencies, repository]
+    needs: [lint, test, mobile, bindings, example-android, example-apple, firmware-rom, dependencies, repository]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

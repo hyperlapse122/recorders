@@ -58,6 +58,7 @@
     "1a3bbc70a18d937892b49ed2766a1185e2ce04d9c4698c8b97ced81f6f9c61c8": "encoded synthetic noise",
     "c1019ce0c019b82dd34f8bd77577daa42baab32f6db58d2c8fe9fde988da70a0": "an encoded synthetic tone",
     "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8": "the Gradle wrapper",
-    "f760486404c95cb4aa6a771ec50d047fe5ed3b41412fc7b4fbbf58043a3fb98d": "our replacement ROM; CI rebuilds it from testing/plaud-firmware/rom and compares the bytes"
+    "f760486404c95cb4aa6a771ec50d047fe5ed3b41412fc7b4fbbf58043a3fb98d": "our replacement ROM as Rust 1.99.1 built it, in the history",
+    "ced182dc91528db7472994f0720085a9838c96edf21608dfacc68d88883d7852": "our replacement ROM; CI rebuilds it from testing/plaud-firmware/rom and compares the bytes"
   }
 }

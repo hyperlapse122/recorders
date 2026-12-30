@@ -164,14 +164,14 @@ Another version needs its own offsets and may need more of the ROM.
 
 ## Change the ROM
 
-The repository contains the built ROM, so the board needs no Thumb compiler. `rom/rust-toolchain.toml` fixes the compiler, and CI compares the built bytes. After a change in `testing/plaud-firmware/rom`, run:
+The repository contains the built ROM, so the board needs no Thumb compiler. The `rust-toolchain.toml` of the repository fixes the compiler, and CI compares the built bytes. After a change in `testing/plaud-firmware/rom` or of the compiler, run:
 
 ```sh
 testing/plaud-firmware/rom/build.sh
 testing/plaud-firmware/rom/build.sh --check
 ```
 
-`scripts/check-public.py` rejects the new bytes until you review them and replace their hash in `reviewedBinaries` in `scripts/check-public.json`.
+`scripts/check-public.py` rejects the new bytes until you review them and add their hash to `reviewedBinaries` in `scripts/check-public.json`. Keep the old hashes, because CI also checks the history.
 
 ## Results
 

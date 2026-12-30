@@ -14,7 +14,7 @@ exclude = ["testing/app", "testing/plaud-firmware/rom", "examples/bindings"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.101"
 license = "MIT"
 authors = ["Joosung Park <iam@h82.dev>"]
 repository = "https://github.com/hyperlapse122/recorders"

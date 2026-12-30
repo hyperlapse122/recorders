@@ -15,7 +15,7 @@ core, and could not share objects.
 
 ## Build
 
-You need Rust 1.89 or later.
+You need Rust 1.101 or later.
 
 ### Android
 
