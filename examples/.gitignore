@@ -1,0 +1,12 @@
+# Gradle and Android Studio
+.gradle
+.idea
+.kotlin
+build
+local.properties
+
+# Swift and Xcode
+.build
+.swiftpm
+Generated
+xcuserdata
