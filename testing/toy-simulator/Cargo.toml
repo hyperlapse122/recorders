@@ -1,0 +1,18 @@
+[package]
+name = "toy-simulator"
+description = "The firmware of an imaginary recorder, for tests and demos"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+uniffi = ["dep:uniffi"]
+
+[dependencies]
+crc32fast.workspace = true
+uniffi = { workspace = true, optional = true }
+
+[lints]
+workspace = true

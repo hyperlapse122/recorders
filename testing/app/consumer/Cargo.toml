@@ -1,0 +1,24 @@
+[package]
+name = "consumer"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+recorders-core = { path = "../../../crates/recorders-core", features = ["uniffi"] }
+toy-driver = { path = "../../toy-driver", features = ["uniffi"] }
+toy-simulator = { path = "../../toy-simulator", features = ["uniffi"] }
+uniffi = "0.33"
+unrelated = { path = "../unrelated" }

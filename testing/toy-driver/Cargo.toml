@@ -1,0 +1,25 @@
+[package]
+name = "toy-driver"
+description = "A driver for an imaginary recorder, and the tests of recorders-core"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+uniffi = ["dep:uniffi", "recorders-core/uniffi"]
+
+[dependencies]
+async-io.workspace = true
+futures-lite.workspace = true
+recorders-core.workspace = true
+uniffi = { workspace = true, optional = true }
+
+[dev-dependencies]
+event-listener.workspace = true
+tempfile = "3.27.0"
+toy-simulator = { path = "../toy-simulator" }
+
+[lints]
+workspace = true

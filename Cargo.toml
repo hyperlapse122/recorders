@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "testing/toy-driver", "testing/toy-simulator"]
+exclude = ["testing/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,8 +16,15 @@ categories = ["hardware-support", "multimedia::audio"]
 [workspace.dependencies]
 recorders-core = { path = "crates/recorders-core", version = "0.1.0" }
 
+async-io = "2.7.0"
+async-trait = "0.1.95"
+crc32fast = "1.5.6"
+event-listener = "5.4.2"
+futures-channel = "0.3.34"
+futures-lite = "2.7.0"
+sha2 = "0.11.3"
 thiserror = "2.0.27"
-uuid = "1.30.0"
+uniffi = "0.33"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

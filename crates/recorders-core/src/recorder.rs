@@ -1,242 +1,240 @@
 use std::{
+    any::{Any, TypeId},
     fmt,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
-    time::{Duration, SystemTime},
 };
 
-use crate::{Advertisement, CancelToken, Central, Hotspot, Result};
+use crate::{
+    CancelToken, DiscoveredRecorder, Download, Event, Load, Operation, Phase, RecorderError,
+    Recording, Result, Session, Status, VerifiedCopy, copy, worker::Shared,
+};
 
-/// A peripheral that a [`Driver`] recognized.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DiscoveredRecorder {
-    /// The advertisement that identified the recorder.
-    pub advertisement: Advertisement,
-    /// The product name, such as `Plaud Note Pro`.
-    pub model: &'static str,
-    /// The serial number or hardware address that the recorder advertises.
-    pub serial: String,
-    /// Whether the recorder has an owner, when it advertises that.
-    pub registered: Option<bool>,
-}
-
-/// Whether a connection may claim a recorder that has no owner.
+/// A connected recorder. Dropping the last reference disconnects it.
 ///
-/// Registration changes the recorder. Ask its owner first.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Registration {
-    /// Fail with [`Error::RegistrationRequired`](crate::Error::RegistrationRequired).
-    #[default]
-    Deny,
-    /// Register the recorder to the driver's credentials.
-    Allow,
-}
-
-/// The platform services that a connection uses.
+/// All methods can be called at any time from any thread. Commands run one
+/// after the other. While a download runs, they fail with
+/// [`RecorderError::Busy`].
+///
+/// Cancelling a call never harms the connection. A call that still waits for
+/// its turn is withdrawn. A command that already started runs to its end
+/// without its caller. A download stops where the recorder accepts the next
+/// command.
 #[derive(Clone)]
-pub struct Context {
-    /// The Bluetooth central that found the recorder.
-    pub central: Arc<dyn Central>,
-    /// Enables Wi-Fi transfers on recorders that support them.
-    pub hotspot: Option<Arc<dyn Hotspot>>,
+#[cfg_attr(feature = "uniffi", derive(uniffi::Object))]
+pub struct Recorder {
+    connection: Arc<Connection>,
+    cancel: Option<Arc<CancelToken>>,
+    model: String,
+    serial: String,
+    session: TypeId,
 }
 
-/// Recognizes and connects one family of recorders.
-///
-/// A driver holds the owner's credentials.
-pub trait Driver: Send + Sync {
-    /// Reads an advertisement. Returns `None` for any other peripheral.
-    fn identify(&self, advertisement: &Advertisement) -> Option<DiscoveredRecorder>;
-
-    /// Connects and authenticates.
-    fn connect(
-        &self,
-        context: &Context,
-        recorder: &DiscoveredRecorder,
-        registration: Registration,
-        cancel: &CancelToken,
-    ) -> Result<Box<dyn Recorder>>;
-}
-
-/// Scans once and returns each recorder with the index of the driver that
-/// recognized it, strongest signal first.
-pub fn discover(
-    central: &dyn Central,
-    drivers: &[&dyn Driver],
-    timeout: Duration,
-    cancel: &CancelToken,
-) -> Result<Vec<(usize, DiscoveredRecorder)>> {
-    let mut found: Vec<_> = central
-        .scan(timeout, cancel)?
-        .iter()
-        .filter_map(|advertisement| {
-            drivers
-                .iter()
-                .enumerate()
-                .find_map(|(index, driver)| Some((index, driver.identify(advertisement)?)))
-        })
-        .collect();
-    found.sort_by_key(|(_, recorder)| std::cmp::Reverse(recorder.advertisement.rssi));
-    Ok(found)
-}
-
-/// What the recorder is doing.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Phase {
-    /// No recording is active.
-    Idle,
-    /// Audio is being recorded.
-    Recording(RecordingId),
-    /// A recording is open but paused.
-    Paused(RecordingId),
-}
-
-/// The battery state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Battery {
-    /// The charge from 0 to 100.
-    pub percent: u8,
-    /// Whether the recorder is charging, when it reports that.
-    pub charging: Option<bool>,
-}
-
-/// The recorder's internal storage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Storage {
-    /// The bytes available for new recordings.
-    pub free_bytes: u64,
-    /// The total capacity.
-    pub total_bytes: u64,
-}
-
-/// A snapshot of the recorder. Absent fields were not reported.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Status {
-    /// The name that the owner gave the recorder.
-    pub name: Option<String>,
-    /// The firmware version in the manufacturer's notation.
-    pub firmware: Option<String>,
-    /// The battery state.
-    pub battery: Option<Battery>,
-    /// The storage state.
-    pub storage: Option<Storage>,
-    /// The recording state.
-    pub phase: Phase,
-}
-
-/// Identifies a recording on its recorder.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct RecordingId(String);
-
-impl RecordingId {
-    /// Wraps the identifier that a driver uses on the wire.
-    pub fn new(id: impl Into<String>) -> Self {
-        Self(id.into())
-    }
-
-    /// Returns the identifier.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for RecordingId {
+impl fmt::Debug for Recorder {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.debug_struct("Recorder")
+            .field("model", &self.model)
+            .field("serial", &self.serial)
+            .finish_non_exhaustive()
     }
 }
 
-/// A recording in the recorder's storage.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Recording {
-    /// The recording's identifier.
-    pub id: RecordingId,
-    /// The size on the recorder, which can differ from the downloaded file.
-    pub bytes: u64,
-    /// When the recording started.
-    pub started_at: SystemTime,
-    /// The length, when the recorder lists it.
-    pub duration: Option<Duration>,
-}
+/// Closes the connection when the last recorder object that uses it is gone.
+struct Connection(Arc<Shared>);
 
-/// Something that happened on the recorder.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Event {
-    /// The recording state changed, from this client or the button.
-    Phase(Phase),
-    /// The battery state changed.
-    Battery(Battery),
-}
-
-/// How to run a download.
-pub struct Download<'a> {
-    /// The existing directory that receives the file and its resumable part.
-    pub directory: &'a Path,
-    /// Stops the download. The part stays on disk, and a later call resumes it.
-    pub cancel: &'a CancelToken,
-    /// Receives the bytes on disk and the total.
-    pub progress: &'a mut dyn FnMut(u64, u64),
-}
-
-/// Proof that a playable copy of one recording is on disk.
-///
-/// Only a driver creates it, after it checks the file. [`Recorder::delete`]
-/// requires it, so a recording cannot be deleted before it is copied.
-#[derive(Debug)]
-pub struct VerifiedCopy {
-    recording: Recording,
-    path: PathBuf,
-}
-
-impl VerifiedCopy {
-    /// Called by a driver after it verified the file at `path`.
-    pub fn assert_verified(recording: Recording, path: PathBuf) -> Self {
-        Self { recording, path }
-    }
-
-    /// The recording that was copied.
-    pub fn recording(&self) -> &Recording {
-        &self.recording
-    }
-
-    /// The Ogg Opus file.
-    pub fn path(&self) -> &Path {
-        &self.path
+impl Drop for Connection {
+    fn drop(&mut self) {
+        self.0.close();
     }
 }
 
-/// A connected recorder. Dropping it disconnects.
-pub trait Recorder: Send {
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+impl Recorder {
+    /// The product name.
+    pub fn model(&self) -> String {
+        self.model.clone()
+    }
+
+    /// The serial number or hardware address.
+    pub fn serial(&self) -> String {
+        self.serial.clone()
+    }
+
+    /// Returns the same connection, with calls that `token` cancels too.
+    ///
+    /// Only Swift needs it. See [`CancelToken`].
+    pub fn with_cancel(&self, token: Arc<CancelToken>) -> Arc<Self> {
+        Arc::new(Self {
+            cancel: Some(token),
+            ..self.clone()
+        })
+    }
+
     /// Reads the current state from the recorder.
-    fn status(&mut self) -> Result<Status>;
+    pub async fn status(&self) -> Result<Status> {
+        self.command(async |session, operation| session.status(operation).await)
+            .await
+    }
 
-    /// Waits up to `timeout` for an event. Call it regularly while idle, or
-    /// unread notifications pile up.
-    fn poll(&mut self, timeout: Duration) -> Result<Option<Event>>;
-
-    /// Starts a recording and returns its identifier.
-    fn start(&mut self) -> Result<RecordingId>;
+    /// Starts a recording.
+    pub async fn start(&self) -> Result<Phase> {
+        self.command(async |session, operation| session.start(operation).await)
+            .await
+    }
 
     /// Pauses the active recording.
-    fn pause(&mut self) -> Result<()>;
+    pub async fn pause(&self) -> Result<Phase> {
+        self.command(async |session, operation| session.pause(operation).await)
+            .await
+    }
 
     /// Resumes a paused recording.
-    fn resume(&mut self) -> Result<()>;
+    pub async fn resume(&self) -> Result<Phase> {
+        self.command(async |session, operation| session.resume(operation).await)
+            .await
+    }
 
     /// Finishes the active recording.
-    fn stop(&mut self) -> Result<()>;
+    pub async fn stop(&self) -> Result<Phase> {
+        self.command(async |session, operation| session.stop(operation).await)
+            .await
+    }
 
     /// Lists the stored recordings, newest first.
-    fn recordings(&mut self) -> Result<Vec<Recording>>;
+    pub async fn recordings(&self) -> Result<Vec<Recording>> {
+        self.command(async |session, operation| session.recordings(operation).await)
+            .await
+    }
 
-    /// Copies a recording to an Ogg Opus file and verifies it.
+    /// Waits for the next event since the connection was made.
     ///
-    /// Returns at once when the directory already holds a verified copy.
-    fn download(&mut self, recording: &Recording, request: Download<'_>) -> Result<VerifiedCopy>;
+    /// It never delays another call. Each event goes to one waiting caller, so
+    /// read events in one place. Fails with `Disconnected` after the last one.
+    pub async fn next_event(&self) -> Result<Event> {
+        let events = &self.connection.0.events;
+        events.next(self.cancel.as_deref()).await
+    }
+
+    /// Copies a recording into an existing directory and verifies it.
+    ///
+    /// Follow it with [`Event::DownloadProgress`]. A cancelled or failed
+    /// download keeps its partial file, and the next call resumes it. Transfers
+    /// nothing when an earlier call, also of another process, left an intact
+    /// copy in the directory under its original name.
+    pub async fn download(&self, recording: Recording, directory: String) -> Result<Arc<Download>> {
+        let serial = self.serial.clone();
+        let directory = PathBuf::from(directory);
+        self.connection
+            .0
+            .call(
+                Load::Transfer,
+                self.cancel.clone(),
+                async move |session, context, operation| {
+                    context.take_not_restored();
+                    let copied =
+                        copy::download(session, context, operation, &serial, recording, &directory)
+                            .await;
+                    context.leave().await;
+                    let copy = copied?;
+                    Ok(Arc::new(Download {
+                        copy: Arc::new(copy),
+                        network_not_restored: context.take_not_restored(),
+                    }))
+                },
+            )
+            .await
+    }
 
     /// Deletes a recording from the recorder and confirms that it is gone.
     ///
-    /// Checks the local file again first.
-    fn delete(&mut self, copy: &VerifiedCopy) -> Result<()>;
+    /// First compares the listing and the local file with `copy`. Succeeds
+    /// when the recording is already gone. Cancelling prevents the deletion
+    /// until the command is sent. After that, [`Event::Deleted`] reports a
+    /// success to an application that stopped waiting.
+    pub async fn delete(&self, copy: Arc<VerifiedCopy>) -> Result<()> {
+        let serial = self.serial.clone();
+        self.connection
+            .0
+            .call(
+                Load::Command,
+                self.cancel.clone(),
+                async move |session, context, operation| {
+                    if copy::delete(session, operation, &serial, &copy).await? {
+                        let id = copy.recording().id;
+                        context.emit(Event::Deleted { id });
+                    }
+                    Ok(())
+                },
+            )
+            .await
+    }
+
+    /// Stops the running call, closes the link, and waits until both are done.
+    ///
+    /// Calls that did not finish fail with `Disconnected`. A deletion that was
+    /// already sent is confirmed first.
+    pub async fn disconnect(&self) {
+        self.connection.0.close();
+        self.connection.0.ended().await;
+    }
+}
+
+/// For device crates.
+impl Recorder {
+    pub(crate) fn new(
+        shared: Arc<Shared>,
+        discovered: &DiscoveredRecorder,
+        session: TypeId,
+    ) -> Self {
+        Self {
+            connection: Arc::new(Connection(shared)),
+            cancel: None,
+            model: discovered.model.clone(),
+            serial: discovered.serial.clone(),
+            session,
+        }
+    }
+
+    /// Whether this recorder's driver uses `S` as its session.
+    pub fn is<S: Session>(&self) -> bool {
+        self.session == TypeId::of::<S>()
+    }
+
+    /// Runs a device-only feature on the connection's thread, under the same
+    /// rules as the common calls.
+    pub async fn run<S: Session, T: Send + 'static>(
+        &self,
+        load: Load,
+        call: impl AsyncFnOnce(&mut S, &Operation) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        self.connection
+            .0
+            .call(
+                load,
+                self.cancel.clone(),
+                async move |session, _, operation| match (session as &mut dyn Any)
+                    .downcast_mut::<S>()
+                {
+                    Some(session) => call(session, operation).await,
+                    None => Err(RecorderError::Unsupported {
+                        reason: "this recorder has another driver".into(),
+                    }),
+                },
+            )
+            .await
+    }
+
+    async fn command<T: Send + 'static>(
+        &self,
+        call: impl AsyncFnOnce(&mut dyn Session, &Operation) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        self.connection
+            .0
+            .call(
+                Load::Command,
+                self.cancel.clone(),
+                async move |session, _, operation| call(session, operation).await,
+            )
+            .await
+    }
 }
