@@ -1,0 +1,7 @@
+# Hold the button to boot, then keep running at the speed of real time.
+sysbus.sfr MicHz 1000
+sysbus.sfr MicLevel 0.25
+sysbus.sfr Pin "PB1" 0
+emulation RunFor "4.4"
+sysbus.sfr Pin "PB1" 1
+start

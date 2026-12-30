@@ -1,0 +1,35 @@
+rom: Memory.MappedMemory @ sysbus 0x0
+    size: 0x20000
+ram: Memory.MappedMemory @ sysbus 0x100000
+    size: 0x100000
+flash: Memory.MappedMemory @ sysbus 0x6000000
+    size: 0x400000
+psram: Memory.MappedMemory @ sysbus 0x2000000
+    size: 0x800000
+tags: Memory.MappedMemory @ sysbus 0x300000
+    size: 0x100000
+radio: CPU.Br28Radio @ sysbus 0xF00000
+p11ram: Memory.MappedMemory @ sysbus 0xF20000
+    size: 0x8000
+sfr: CPU.Br28Sfr @ sysbus 0xF28000
+cpu: CPU.Pi32v2 @ sysbus
+    rom: rom
+    ram: ram
+    flash: flash
+    psram: psram
+    tags: tags
+    p11ram: p11ram
+cpu1: CPU.Pi32v2 @ sysbus
+    rom: rom
+    ram: ram
+    flash: flash
+    psram: psram
+    tags: tags
+    p11ram: p11ram
+    cpuId: 1
+    bootCore: cpu
+sfr:
+    Cpu: cpu
+    Cpu1: cpu1
+radio:
+    Cpu: cpu
