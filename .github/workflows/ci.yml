@@ -145,6 +145,14 @@ jobs:
           done
         working-directory: examples/apple
 
+  # Needs no manufacturer file. The build script installs its own compiler.
+  firmware-rom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - run: testing/plaud-firmware/rom/build.sh --check
+
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -172,7 +180,7 @@ jobs:
   # The one check that the branch rules require.
   passed:
     if: always()
-    needs: [lint, test, msrv, mobile, bindings, example-android, example-apple, dependencies, repository]
+    needs: [lint, test, msrv, mobile, bindings, example-android, example-apple, firmware-rom, dependencies, repository]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
