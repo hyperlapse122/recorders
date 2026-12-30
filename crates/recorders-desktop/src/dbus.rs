@@ -53,6 +53,18 @@ pub(crate) fn bus_error(error: zbus::Error) -> PlatformError {
     }
 }
 
+/// Whether the object of a call does not exist.
+pub(crate) fn missing(error: &zbus::Error) -> bool {
+    match error {
+        zbus::Error::FDO(error) => matches!(**error, fdo::Error::UnknownObject(_)),
+        zbus::Error::MethodError(name, ..) => matches!(
+            name.as_str().rsplit('.').next(),
+            Some("InvalidConnection" | "UnknownConnection" | "UnknownObject")
+        ),
+        _ => false,
+    }
+}
+
 pub(crate) fn property<T: TryFrom<Variant<'static>>>(
     properties: &HashMap<String, OwnedVariant>,
     name: &str,

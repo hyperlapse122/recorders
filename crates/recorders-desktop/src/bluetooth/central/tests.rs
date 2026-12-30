@@ -38,6 +38,8 @@ struct State {
     connected: Mutex<bool>,
     listed: Mutex<bool>,
     write_errors: Mutex<VecDeque<Error>>,
+    /// Arrives after the report of the end.
+    late: Mutex<Option<u8>>,
 }
 
 impl Fake {
@@ -58,6 +60,7 @@ impl Fake {
             connected: Mutex::new(false),
             listed: Mutex::new(false),
             write_errors: Mutex::default(),
+            late: Mutex::default(),
         }))
     }
 
@@ -219,7 +222,11 @@ impl btleplug::api::Peripheral for Fake {
     }
 
     async fn is_connected(&self) -> BleResult<bool> {
-        Ok(*lock(&self.0.connected))
+        let connected = *lock(&self.0.connected);
+        if !connected && let Some(value) = lock(&self.0.late).take() {
+            self.notify(NOTIFY, value);
+        }
+        Ok(connected)
     }
 
     async fn connect(&self) -> BleResult<()> {
@@ -358,9 +365,15 @@ fn a_lost_link_delivers_its_last_notifications_and_the_next_one_scans_again() {
         fake.notify(NOTIFY, 2);
         assert_eq!(peripheral.receive().await, Ok(vec![1]));
         assert_eq!(peripheral.receive().await, Ok(vec![2]));
-        assert_eq!(poll_once(peripheral.receive()).await, None);
+        // Longer than the last notifications of a link that ended may take.
+        let clock = SystemClock::default();
+        let ended = or(async { Some(peripheral.receive().await) }, async {
+            clock.sleep_until(3 * LAST_NOTIFICATIONS).await;
+            None
+        });
+        assert_eq!(ended.await, None);
+        *lock(&fake.0.late) = Some(3);
         fake.lose_link();
-        fake.notify(NOTIFY, 3);
         assert_eq!(peripheral.receive().await, Ok(vec![3]));
         assert_eq!(peripheral.receive().await, Err(PlatformError::Disconnected));
         // The old peripheral is still listed for a moment, but never connects.
