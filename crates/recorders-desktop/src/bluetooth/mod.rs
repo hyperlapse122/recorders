@@ -1,6 +1,6 @@
 //! Scanning, and the traits between the core's contract and a system's radio.
 
-#[cfg(any(target_os = "linux", feature = "testing", test))]
+#[cfg(any(target_os = "linux", feature = "_testing", test))]
 pub(crate) mod att;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod bluez;

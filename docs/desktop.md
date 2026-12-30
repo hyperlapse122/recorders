@@ -67,7 +67,7 @@ These commands use no radio and change no network:
 
 ```sh
 cargo test -p recorders-desktop
-cargo clippy -p recorders-desktop --all-targets --features testing,uniffi -- -D warnings
+cargo clippy -p recorders-desktop --all-targets --features _testing,uniffi -- -D warnings
 skills/wifi-recovery/scripts/check.py
 ```
 

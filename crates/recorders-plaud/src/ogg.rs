@@ -306,7 +306,7 @@ pub fn encode(packets: &[impl AsRef<[u8]>]) -> Vec<u8> {
 }
 
 /// Mono Opus silence with 50 packets of 20 ms on each full page.
-#[cfg(feature = "testing")]
+#[cfg(feature = "_testing")]
 pub fn silence(packets: usize) -> Vec<u8> {
     // Code 3 with one frame and 25 bytes of padding, 30 bytes in total.
     let mut packet = [0; 30];

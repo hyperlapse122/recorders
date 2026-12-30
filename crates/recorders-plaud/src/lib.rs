@@ -1,5 +1,5 @@
 #![doc = include_str!("../README.md")]
-#![cfg_attr(not(feature = "testing"), allow(unreachable_pub))]
+#![cfg_attr(not(feature = "_testing"), allow(unreachable_pub))]
 
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();
@@ -35,7 +35,7 @@ fn invalid(reason: impl Into<String>) -> recorders_core::RecorderError {
 ///
 /// **Semantic versioning does not cover this module.** It can change in any
 /// release.
-#[cfg(feature = "testing")]
+#[cfg(feature = "_testing")]
 #[doc(hidden)]
 pub mod testing {
     pub use crate::{

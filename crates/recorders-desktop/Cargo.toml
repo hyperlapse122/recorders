@@ -15,7 +15,7 @@ readme = "README.md"
 # Exports the public API through UniFFI. The application crate generates the bindings.
 uniffi = ["dep:uniffi", "recorders-core/uniffi"]
 # For the tools of this repository. Semantic versioning does not cover it.
-testing = []
+_testing = []
 
 # On other systems this crate is empty, so that a mobile application can depend on it.
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]

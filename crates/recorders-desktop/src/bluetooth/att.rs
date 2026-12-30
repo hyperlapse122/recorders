@@ -49,7 +49,7 @@ const PROPERTY_NOTIFY: u8 = 0x10;
 
 /// A connected ATT bearer. Dropping it closes the connection.
 #[cfg_attr(
-    not(feature = "testing"),
+    not(feature = "_testing"),
     allow(unreachable_pub, reason = "the `testing` module exports it")
 )]
 #[async_trait]

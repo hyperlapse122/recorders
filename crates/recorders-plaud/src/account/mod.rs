@@ -23,7 +23,7 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::invalid;
 use fernet::ResponseKey;
 use http::Network;
-#[cfg(feature = "testing")]
+#[cfg(feature = "_testing")]
 pub use http::Response;
 pub use http::{Http, Request};
 use reply::Reply;

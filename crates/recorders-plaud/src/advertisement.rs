@@ -48,7 +48,7 @@ impl Advertised {
 
     /// Builds the manufacturer data. Fails when the serial is not 16
     /// hexadecimal digits.
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "_testing")]
     pub fn encode(&self) -> Option<Vec<u8>> {
         let mut data = vec![0; SIZE];
         data[0] = 2;

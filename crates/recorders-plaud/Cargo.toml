@@ -15,7 +15,7 @@ readme = "README.md"
 # Exports the public API through UniFFI. The application crate generates the bindings.
 uniffi = ["dep:uniffi", "recorders-core/uniffi"]
 # The wire codecs for simulators. Not covered by semantic versioning.
-testing = []
+_testing = []
 
 [dependencies]
 aes = "0.9.4"

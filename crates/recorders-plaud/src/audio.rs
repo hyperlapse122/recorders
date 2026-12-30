@@ -173,14 +173,14 @@ impl LiveDecoder {
 }
 
 /// Encrypts recordings the way the recorder does.
-#[cfg(feature = "testing")]
+#[cfg(feature = "_testing")]
 pub struct Seal {
     header: [u8; HEADER],
     key: [u8; 32],
     nonce: [u8; 12],
 }
 
-#[cfg(feature = "testing")]
+#[cfg(feature = "_testing")]
 impl Seal {
     /// Wraps `key` for the owner of `public`, a 2048-bit key. `counter` and
     /// `segment` are zero on the known recorder.

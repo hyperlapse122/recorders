@@ -373,7 +373,7 @@ impl FilePacket {
     }
 
     /// Builds a frame.
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "_testing")]
     pub fn encode(&self) -> Vec<u8> {
         let (id, offset, data) = match self {
             Self::Data { id, offset, data } => (*id, *offset, data.as_slice()),

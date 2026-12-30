@@ -11,7 +11,7 @@ mod hotspot;
 mod runtime;
 /// Runs the GATT client of Linux over any ATT channel, for the tools of this
 /// repository. **Semantic versioning does not cover it.**
-#[cfg(any(feature = "testing", test))]
+#[cfg(any(feature = "_testing", test))]
 #[doc(hidden)]
 pub mod testing;
 

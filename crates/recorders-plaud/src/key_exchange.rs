@@ -99,7 +99,7 @@ pub struct Secrets([u8; SECRETS]);
 
 impl Secrets {
     /// Takes 32 key bytes, 12 nonce bytes, and 12 associated bytes.
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "_testing")]
     pub fn new(bytes: [u8; SECRETS]) -> Self {
         Self(bytes)
     }
@@ -143,7 +143,7 @@ impl Secrets {
 
     /// Builds the plain text of [`KEYS`], which the recorder encrypts with the
     /// public key.
-    #[cfg(feature = "testing")]
+    #[cfg(feature = "_testing")]
     pub fn envelope(&self) -> Result<Vec<u8>> {
         Ok([self.0.as_slice(), &self.seal(MARKER)?].concat())
     }

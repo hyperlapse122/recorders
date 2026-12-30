@@ -19,7 +19,17 @@ Do not add manufacturer firmware, application packages, keys, serial numbers, ac
 
 ## Release
 
-All crates share one version. The release workflow keeps a pull request open with the next version and the changelog. Merging it publishes the crates to crates.io, creates the tag, and creates the GitHub release.
+All crates share one version. The release workflow keeps a pull request open with the next version and the changelog. Merging it publishes the crates to crates.io, creates a tag such as `v0.1.0`, and creates the GitHub release with the changelog. Do not create version tags by hand.
+
+Versions follow [Semantic Versioning as Cargo reads it](https://doc.rust-lang.org/cargo/reference/semver.html):
+
+| Change | Title | From 0.1.0 | From 1.0.0 |
+| --- | --- | --- | --- |
+| Breaking | `feat!: …`, `fix!: …` | 0.2.0 | 2.0.0 |
+| Feature | `feat: …` | 0.1.1 | 1.1.0 |
+| Fix | `fix: …` | 0.1.1 | 1.0.1 |
+
+`cargo-semver-checks` compares the public API with the last release, and raises the version when a title missed a breaking change. It does not find every one, so mark those you know. The `_testing` features are not public API.
 
 GitHub does not start workflows for a pull request that a workflow opened. Close and reopen the release pull request to run its checks.
 
