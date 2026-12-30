@@ -1,6 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "testing/toy-driver", "testing/toy-simulator"]
+members = [
+    "crates/*",
+    "testing/toy-driver",
+    "testing/toy-simulator",
+]
 exclude = ["testing/app"]
 
 [workspace.package]
@@ -25,6 +29,13 @@ futures-lite = "2.7.0"
 sha2 = "0.11.3"
 thiserror = "2.0.27"
 uniffi = "0.33"
+
+# RSA key generation in the tests takes minutes without this.
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+
+[profile.dev.package.rsa]
+opt-level = 3
 
 [workspace.lints.rust]
 unsafe_code = "deny"

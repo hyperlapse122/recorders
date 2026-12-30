@@ -1,0 +1,6 @@
+# The TLS library of recorders-plaud has C code. Another compiler that comes
+# first on the PATH, such as GCC, cannot build it for Apple platforms.
+[env]
+CC_aarch64_apple_darwin = "/usr/bin/cc"
+CC_aarch64_apple_ios = "/usr/bin/cc"
+CC_aarch64_apple_ios_sim = "/usr/bin/cc"
