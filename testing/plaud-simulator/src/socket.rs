@@ -29,8 +29,8 @@ pub(crate) fn dial(visit: &Visit, port: u16) {
 /// Exchanges messages until the connection or the network is gone.
 fn talk(visit: &Visit, stream: TcpStream, port: u16) -> Option<()> {
     stream.set_nodelay(true).ok()?;
-    stream.set_read_timeout(Some(TURN)).ok()?;
-    stream.set_write_timeout(Some(TURN)).ok()?;
+    // Not with timeouts: on Windows, a socket is unusable after one.
+    stream.set_nonblocking(true).ok()?;
     // With the path that the recorder asks for.
     let mut attempt = client(format!("ws://127.0.0.1:{port}//"), stream);
     let mut socket = loop {
@@ -38,6 +38,7 @@ fn talk(visit: &Visit, stream: TcpStream, port: u16) -> Option<()> {
             Ok((socket, _)) => break socket,
             Err(HandshakeError::Interrupted(waiting)) => {
                 visit.may_dial()?;
+                thread::sleep(TURN);
                 attempt = waiting.handshake();
             }
             Err(HandshakeError::Failure(_)) => return None,
@@ -54,22 +55,22 @@ fn talk(visit: &Visit, stream: TcpStream, port: u16) -> Option<()> {
         for message in messages? {
             unless_waiting(socket.write(Message::Binary(message.into())))?;
         }
-        if let Some(Message::Binary(message)) = unless_waiting(socket.read())? {
-            visit.with(|recorder, now| recorder.receive_wifi(now, &message))?;
+        match unless_waiting(socket.read())? {
+            Some(Message::Binary(message)) => {
+                visit.with(|recorder, now| recorder.receive_wifi(now, &message))?;
+            }
+            Some(_) => {}
+            None => thread::sleep(TURN),
         }
     }
 }
 
-/// Returns `None` when the connection is over, and `Some(None)` when nothing
-/// happened within a [`TURN`].
+/// Returns `None` when the connection is over, and `Some(None)` when the socket
+/// is not ready.
 fn unless_waiting<T>(result: Result<T, Error>) -> Option<Option<T>> {
     match result {
         Ok(value) => Some(Some(value)),
-        Err(Error::Io(error))
-            if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
-        {
-            Some(None)
-        }
+        Err(Error::Io(error)) if error.kind() == ErrorKind::WouldBlock => Some(None),
         Err(_) => None,
     }
 }
