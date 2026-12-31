@@ -33,6 +33,11 @@ pub const TRANSFER_DONE: u16 = 29;
 /// The recorder asks whether the application is there. It disconnects when it
 /// gets no answer.
 pub const PRESENCE: u16 = 138;
+/// The access point is off, on request or because nobody used it.
+pub const WIFI_CLOSED: u16 = 141;
+/// The status of [`OPEN_WIFI`] while an access point is on or still closing.
+/// The recorder then keeps the earlier password.
+pub const WIFI_IS_ON: u8 = 4;
 /// Removes the Find My pairing. The recorder restarts instead of answering.
 pub const RESET_FIND_MY: u16 = 128;
 
@@ -164,6 +169,15 @@ fn changed(frame: &[u8]) -> Changed {
     }
 }
 
+/// Turns the access point on. The reply has a status: zero on success, or
+/// [`WIFI_IS_ON`]. The same frame follows again when the network is up.
+pub const OPEN_WIFI: Command<u8> = Command::new(10, 10, 4, |frame| frame[3]);
+/// Turns the access point off. The reply has a status, zero on success.
+/// [`WIFI_CLOSED`] follows after about 1.5 seconds.
+pub const CLOSE_WIFI: Command<u8> = Command::new(13, 13, 4, |frame| frame[3]);
+/// Like [`CLOSE_WIFI`], for a caller that waits until the access point is off.
+pub const END_WIFI: Command<()> = Command::new(13, WIFI_CLOSED, 3, |_| ());
+
 /// Starts a recording. Also an event.
 pub const START: Command<Changed> = Command::new(20, 20, 12, changed);
 /// Pauses a recording. Also an event.
@@ -265,6 +279,19 @@ pub fn write_setting(setting: u16, value: u32) -> [u8; 7] {
     let [a, b, c, d] = value.to_le_bytes();
     [2, low, high, a, b, c, d]
 }
+
+/// The length of the access point's password. The recorder cuts a longer one.
+pub const WIFI_PASSWORD: usize = 8;
+
+/// The payload of [`OPEN_WIFI`]. The phone chooses the password.
+pub fn open_wifi(password: &[u8; WIFI_PASSWORD]) -> [u8; WIFI_PASSWORD + 1] {
+    let mut payload = [0; WIFI_PASSWORD + 1];
+    payload[1..].copy_from_slice(password);
+    payload
+}
+
+/// The payload of [`CLOSE_WIFI`].
+pub const CLOSE: [u8; 1] = [0];
 
 /// The payload of [`START`] and [`STOP`].
 pub const START_OR_STOP: [u8; 2] = [1, 0];

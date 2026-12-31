@@ -39,6 +39,14 @@ impl Link {
         }
     }
 
+    /// The keys of this session, for a Wi-Fi connection.
+    pub(crate) fn wifi_cipher(&self) -> Option<Cipher> {
+        match &self.phase {
+            Phase::Encrypted { cipher, .. } => Some(cipher.for_wifi()),
+            _ => None,
+        }
+    }
+
     /// Takes one value that the phone wrote. Returns a decrypted frame.
     pub(crate) fn receive(&mut self, packet: &[u8], known: Option<&PublicKey>) -> Option<Vec<u8>> {
         match &mut self.phase {

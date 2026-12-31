@@ -15,9 +15,12 @@ use crate::{
     key_exchange::{self, Cipher, KEY_WANTED, KEYS, KeyPacket, SIGNATURE, Secrets},
     live::Live,
     transfer::Transfer,
+    wifi,
     wire::{self, Changed, Command, FilePacket},
 };
 
+const ATTEMPTS: u32 = 3;
+const PAUSE: Duration = Duration::from_secs(2);
 const OPEN_LIMIT: Duration = Duration::from_secs(15);
 /// Some Android phones refuse the first attempts at once, with GATT status 62,
 /// 133, or 147.
@@ -27,14 +30,17 @@ const SIGNATURE_LIMIT: Duration = Duration::from_secs(3);
 const KEYS_LIMIT: Duration = Duration::from_secs(4);
 const HELLO_LIMIT: Duration = Duration::from_secs(5);
 pub(crate) const REPLY_LIMIT: Duration = Duration::from_secs(4);
+/// Nothing can cancel a reconnect, so it must not take as long as a connect.
+const RECONNECT_LIMIT: Duration = Duration::from_secs(30);
 
 /// The connection to one Note Pro.
 pub(crate) struct PlaudSession {
     pub(crate) context: Context,
     link: Link,
-    cipher: Cipher,
+    pub(crate) cipher: Cipher,
     pub(crate) account: Arc<PlaudAccount>,
-    pub(crate) serial: String,
+    pub(crate) recorder: DiscoveredRecorder,
+    signature: Vec<u8>,
     pub(crate) firmware: u32,
     phase: Phase,
     last_list: u32,
@@ -42,6 +48,12 @@ pub(crate) struct PlaudSession {
     pub(crate) live: Option<Live>,
     /// The recorder still has to hear that live audio ended.
     pub(crate) live_ended: bool,
+    /// Where the recorder connects to over Wi-Fi.
+    pub(crate) port: u16,
+    /// From the reply that the access point is on until the event that it is off.
+    pub(crate) wifi_is_on: bool,
+    /// The recorder used Wi-Fi during this link.
+    pub(crate) can_be_slow: bool,
 }
 
 pub(crate) fn refused(reason: &str) -> RecorderError {
@@ -50,7 +62,7 @@ pub(crate) fn refused(reason: &str) -> RecorderError {
     }
 }
 
-fn unix_seconds() -> u32 {
+pub(crate) fn unix_seconds() -> u32 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     now.unwrap_or_default().as_secs() as u32
 }
@@ -65,7 +77,7 @@ pub(crate) fn number(id: &str) -> Result<u32> {
 }
 
 /// Opens the link, and tries again when the platform fails at once.
-pub(crate) async fn open_link(
+async fn open_link(
     context: &Context,
     recorder: &DiscoveredRecorder,
     operation: &Operation,
@@ -139,11 +151,61 @@ async fn exchange_keys(
 }
 
 impl PlaudSession {
+    pub(crate) async fn connect(
+        context: &Context,
+        recorder: &DiscoveredRecorder,
+        account: &Arc<PlaudAccount>,
+        signature: &[u8],
+        operation: &Operation,
+    ) -> Result<Self> {
+        let mut attempt = 1;
+        let mut was_rejected = false;
+        loop {
+            let link = open_link(context, recorder, operation).await?;
+            let begun = Self::begin(context, link, recorder, account, signature, operation).await;
+            // The recorder is silent both when it rejects the account and when
+            // a packet got lost, so a rejection counts from the second time on.
+            match begun {
+                Ok(session) => return Ok(session),
+                Err(RecorderError::NoReply | RecorderError::Disconnected { .. })
+                    if attempt < ATTEMPTS => {}
+                Err(RecorderError::Unauthorized) if attempt < ATTEMPTS && !was_rejected => {
+                    was_rejected = true;
+                }
+                Err(error) => return Err(error),
+            }
+            attempt += 1;
+            context.sleep(operation, PAUSE).await?;
+        }
+    }
+
+    /// Replaces the link by a new one. Give it an operation that nobody can
+    /// cancel: the old link is closed first, so every failure ends the connection.
+    pub(crate) async fn reconnect(&mut self, operation: &Operation) -> Result<()> {
+        let context = &self.context;
+        let new = Self::connect(
+            context,
+            &self.recorder,
+            &self.account,
+            &self.signature,
+            operation,
+        );
+        let new = context.limited(operation, RECONNECT_LIMIT, new).await;
+        let new = new.map_err(|error| RecorderError::Disconnected {
+            reason: format!("the link could not be replaced after a Wi-Fi transfer: {error}"),
+        })?;
+        self.link = new.link;
+        self.cipher = new.cipher;
+        // It has followed the recorder since the hello.
+        self.phase = new.phase;
+        Ok(())
+    }
+
     /// Names the account on a new link. The recorder allows 15 seconds for it.
-    pub(crate) async fn begin(
+    async fn begin(
         context: &Context,
         mut link: Link,
-        serial: &str,
+        recorder: &DiscoveredRecorder,
         account: &Arc<PlaudAccount>,
         signature: &[u8],
         operation: &Operation,
@@ -154,13 +216,17 @@ impl PlaudSession {
             link,
             cipher: Cipher::new(secrets),
             account: account.clone(),
-            serial: serial.to_owned(),
+            recorder: recorder.clone(),
+            signature: signature.to_vec(),
             firmware: 0,
             phase: Phase::Idle,
             last_list: 0,
             transfer: None,
             live: None,
             live_ended: false,
+            port: wifi::PORT,
+            wifi_is_on: false,
+            can_be_slow: false,
         };
         let payload = wire::hello(account.id());
         let hello = session
@@ -284,6 +350,7 @@ impl PlaudSession {
             Some(21) => self.follow(&wire::PAUSE.parse(frame), true),
             Some(22) => self.follow(&wire::RESUME.parse(frame), false),
             Some(23) => self.set_phase(Phase::Idle),
+            Some(wire::WIFI_CLOSED) => self.wifi_is_on = false,
             _ => {}
         }
         Ok(())
@@ -494,8 +561,21 @@ impl Session for PlaudSession {
         partial: &mut Partial,
         operation: &Operation,
     ) -> Result<()> {
-        self.download(number(&recording.id)?, partial, operation)
-            .await
+        let id = number(&recording.id)?;
+        let missing = partial.total() - partial.offset();
+        if missing >= wifi::WORTHWHILE_BYTES && self.context.can_join() {
+            self.download_over_wifi(id, partial, operation).await?;
+            if partial.is_complete() {
+                return Ok(());
+            }
+            // Unlike Wi-Fi, Bluetooth carries no file while the recorder records.
+            if self.active().is_some() {
+                return Err(RecorderError::Busy);
+            }
+        }
+        self.speed_up(partial.total() - partial.offset(), operation)
+            .await?;
+        self.download(id, partial, operation).await
     }
 
     fn finish(&mut self, _: &Recording, partial: &Path, output: &Path) -> Result<&'static str> {

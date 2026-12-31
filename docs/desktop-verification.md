@@ -17,6 +17,7 @@ December 31, 2026, on macOS 27.4 on arm64, as an app bundle with an ad-hoc signa
 | Connect, record, transfer over Bluetooth, disconnect, and connect again | Passed with a [Plaud Note Pro](plaud/verification-results.md) and a [SecondBrain Note](genspark/verification-results.md) |
 | Transfer 816,000 bytes over Wi-Fi, three times | 20 to 34 seconds each, with files identical to the Bluetooth copy. The adapter was idle again afterwards. |
 | Cancel a Wi-Fi transfer at 280,000 bytes | Bluetooth came back, and the transfer continued over it. |
+| Transfer 10.7 MB over Wi-Fi from a Plaud Note Pro, and kill the process on its network | See [its results](plaud/verification-results.md#wi-fi) |
 
 ## This version, Linux
 

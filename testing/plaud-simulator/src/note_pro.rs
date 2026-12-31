@@ -1,3 +1,5 @@
+mod wifi;
+
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::Arc,
@@ -6,6 +8,7 @@ use std::{
 
 use recorders_plaud::testing::{
     Advertised,
+    pdu::Pdu,
     wire::{self, FilePacket},
 };
 use rsa::PublicKey;
@@ -15,6 +18,10 @@ use crate::{
     storage::{Active, Stored},
 };
 
+pub use wifi::WifiFault;
+
+/// How long one exchange takes on a slow link.
+const SLOW_LINK: Duration = Duration::from_millis(600);
 const ENTRIES_PER_PAGE: usize = 7;
 const CHUNK: usize = 208;
 /// The file packets that one [`NotePro::poll`] returns at most.
@@ -41,6 +48,11 @@ pub struct Options {
     pub remembers_key: bool,
     /// Sends every page of the recording list twice.
     pub repeats_list: bool,
+    /// From the command to turn the access point on until phones can see it.
+    pub wifi_start: Duration,
+    /// Once the access point was on, everything over this link arrives later,
+    /// as on Linux.
+    pub slows_link: bool,
 }
 
 impl Default for Options {
@@ -58,6 +70,8 @@ impl Default for Options {
             ],
             remembers_key: false,
             repeats_list: false,
+            wifi_start: Duration::from_millis(2800),
+            slows_link: false,
         }
     }
 }
@@ -70,7 +84,7 @@ pub enum CommandFault {
     /// The recorder obeys, but its reply gets lost.
     LoseReply,
     /// The recorder answers with this status instead of obeying. Only for
-    /// commands 28 and 30.
+    /// commands 10, 13, 28, and 30.
     Status(u8),
     /// The recorder changes nothing and answers with what it has. Only for
     /// commands 8 and 107.
@@ -140,6 +154,18 @@ pub struct NotePro {
     file_packets: usize,
     muted: bool,
     received: Vec<Received>,
+    access_point: Option<wifi::AccessPoint>,
+    /// When the last access point has closed.
+    wifi_closed_at: Duration,
+    is_slow: bool,
+    /// When the notifications that wait on a slow link arrive.
+    arrival: Option<Duration>,
+    /// Command frames that it sends later.
+    scheduled: Vec<(Duration, Vec<u8>)>,
+    wifi_faults: VecDeque<(usize, WifiFault)>,
+    /// How many messages with recording data it made.
+    wifi_messages: usize,
+    received_over_wifi: Vec<Pdu>,
 }
 
 impl NotePro {
@@ -173,6 +199,14 @@ impl NotePro {
             file_packets: 0,
             muted: false,
             received: Vec::new(),
+            access_point: None,
+            wifi_closed_at: Duration::ZERO,
+            is_slow: false,
+            arrival: None,
+            scheduled: Vec::new(),
+            wifi_faults: VecDeque::new(),
+            wifi_messages: 0,
+            received_over_wifi: Vec::new(),
             options,
         }
     }
@@ -207,11 +241,14 @@ impl NotePro {
         self.link.is_some()
     }
 
-    /// Ends the link. A paused recording ends with it.
+    /// Ends the link. A paused recording ends with it. The access point stays on.
     pub fn disconnect(&mut self, now: Duration) {
         self.link = None;
         self.deadline = None;
         self.transfer = None;
+        self.scheduled.clear();
+        self.is_slow = false;
+        self.arrival = None;
         if self.active.as_ref().is_some_and(Active::is_paused) {
             self.finish(now);
         }
@@ -233,7 +270,20 @@ impl NotePro {
     /// Returns the notifications that are due.
     pub fn poll(&mut self, now: Duration) -> Vec<Vec<u8>> {
         self.expire(now);
+        for (_, frame) in self
+            .scheduled
+            .extract_if(.., |(at, _)| *at <= now)
+            .collect::<Vec<_>>()
+        {
+            self.send_frame(&frame);
+        }
         self.send_file(now);
+        if self.is_slow && self.link.as_ref().is_some_and(|link| !link.sent.is_empty()) {
+            if now < *self.arrival.get_or_insert(now + SLOW_LINK) {
+                return Vec::new();
+            }
+            self.arrival = None;
+        }
         let link = self.link.as_mut();
         link.map(|link| std::mem::take(&mut link.sent))
             .unwrap_or_default()
@@ -249,7 +299,9 @@ impl NotePro {
                 .and_then(|active| active.next_page(now)),
             None => None,
         };
-        page.into_iter().chain(self.deadline).min()
+        let scheduled = self.scheduled.iter().map(|(at, _)| *at);
+        let others = self.deadline.into_iter().chain(self.arrival);
+        page.into_iter().chain(others).chain(scheduled).min()
     }
 
     fn expire(&mut self, now: Duration) {
@@ -290,6 +342,7 @@ impl NotePro {
     pub fn restart(&mut self, now: Duration) {
         self.finish(now);
         self.disconnect(now);
+        self.access_point = None;
     }
 
     /// Adds a finished recording.
@@ -399,6 +452,9 @@ impl NotePro {
                 self.obey(now, command, payload);
                 self.muted = false;
             }
+            Some(CommandFault::Status(status)) if matches!(command, 10 | 13) => {
+                self.send(command, &[status]);
+            }
             Some(CommandFault::Status(status)) => {
                 let mut reply = id_of(payload, 0).to_le_bytes().to_vec();
                 reply.push(status);
@@ -435,11 +491,19 @@ impl NotePro {
             }
             8 => self.setting_command(payload),
             9 => self.send(9, &[u8::from(self.battery.0), self.battery.1]),
+            10 => self.open_wifi(now, payload),
+            13 => self.close_wifi(now),
             20 => self.start(now),
             21 => self.pause(now, id_of(payload, 0)),
             22 => self.resume(now, id_of(payload, 0)),
             23 => self.stop(now, 2),
             26 => self.list(id_of(payload, 0)),
+            28 if now < self.wifi_closed_at => {
+                // It accepts, and drops the transfer when the access point is off.
+                let id = id_of(payload, 0).to_le_bytes();
+                self.send(28, &[id[0], id[1], id[2], id[3], 0]);
+                self.send(30, &[]);
+            }
             28 => self.start_transfer(payload),
             29 => {
                 self.abort_transfer();

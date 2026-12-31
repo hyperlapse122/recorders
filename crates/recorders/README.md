@@ -4,7 +4,7 @@ Connect to AI voice recorders from Rust, Swift, and Kotlin: find a recorder, con
 
 | Feature | Recorder | Transfers |
 | --- | --- | --- |
-| `plaud` | Plaud Note Pro | Bluetooth |
+| `plaud` | Plaud Note Pro | Bluetooth, and the recorder's Wi-Fi for large files |
 | `genspark` | Genspark SecondBrain Note | Bluetooth, and the recorder's Wi-Fi for large files |
 
 No feature is on by default. Two more features are `desktop`, for [Bluetooth and Wi-Fi on a computer](#bluetooth-and-wi-fi), and `uniffi`, for [Swift and Kotlin](#swift-and-kotlin).

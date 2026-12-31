@@ -1,6 +1,6 @@
 # recorders-plaud
 
-An unofficial driver for the Plaud Note Pro voice recorder, over Bluetooth. It implements the common API of [`recorders-core`](https://crates.io/crates/recorders-core): discovery, status, recording control, verified downloads, and deletions. `plaud_recorder` adds what only this recorder has: live audio, name, battery mode, beacon, Find My, USB disk, and the check for newer firmware.
+An unofficial driver for the Plaud Note Pro voice recorder, over Bluetooth and the recorder's own Wi-Fi. It implements the common API of [`recorders-core`](https://crates.io/crates/recorders-core): discovery, status, recording control, verified downloads, and deletions. `plaud_recorder` adds what only this recorder has: live audio, name, battery mode, beacon, Find My, USB disk, and the check for newer firmware.
 
 ```rust,no_run
 use std::{sync::Arc, time::Duration};
@@ -33,6 +33,12 @@ A Note Pro answers only its owner, and encrypts recordings for the owner's key. 
 - `PlaudAccount::save` returns the private key and the access token. Keep the bytes in Keychain or in a file that a Keystore key encrypts.
 - Save again after the first connection to a recorder. It then connects without a network.
 - `IfUnregistered::Register` makes the account the owner of a new recorder. Ask the user first.
+
+## Wi-Fi
+
+With a `Hotspot`, a download of 2.6 MB or more (about ten minutes of audio) uses the recorder's access point and interrupts the network of the computer or phone. A recording of 42 minutes then took 23 to 32 seconds instead of 147 on a computer. When Wi-Fi fails, the download continues over Bluetooth.
+
+The recorder connects to TCP port 8081 of the computer or phone, so a firewall must let it in. When another program uses that port, the download stays on Bluetooth.
 
 ## Build
 

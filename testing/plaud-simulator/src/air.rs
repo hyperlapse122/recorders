@@ -1,24 +1,47 @@
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+    thread,
     time::Duration,
 };
 
 use event_listener::Event;
 use futures_lite::future::or;
 use recorders_core::{
-    Advertisement, Bluetooth, Clock, GattProfile, ManufacturerData, Peripheral, PlatformError,
-    WriteKind, async_trait,
+    Advertisement, Bluetooth, Clock, GattProfile, Hotspot, HotspotAccess, ManufacturerData,
+    Peripheral, PlatformError, WriteKind, async_trait,
 };
 use recorders_plaud::testing::{COMPANY, wire};
 
-use crate::NotePro;
+use crate::{NotePro, socket};
 
 /// The largest write with the smallest MTU that the recorder needs, 244.
 const MAX_WRITE: usize = 241;
+/// How often the phone looks for a network that is not there yet.
+const SEARCH_PAUSE: Duration = Duration::from_millis(50);
+
+/// The phone's side of the Wi-Fi.
+#[derive(Clone, Debug)]
+pub struct Network {
+    /// The port of the phone that the recorder dials.
+    pub port: u16,
+    /// The recorder dials. Without it, others can reach the phone first.
+    pub is_dialed: bool,
+    /// Why the phone cannot join the access point.
+    pub join_error: Option<String>,
+    /// Never finishes joining.
+    pub join_hangs: bool,
+    /// Why the phone cannot return to its earlier network.
+    pub leave_error: Option<String>,
+    /// The phone is on the recorder's network, or was when that went away.
+    pub is_joined: bool,
+    /// How often the phone left.
+    pub leaves: u32,
+}
 
 struct State {
     recorder: NotePro,
+    network: Network,
     /// How far [`Air::advance`] went ahead of the clock.
     ahead: Duration,
     refused_connections: u32,
@@ -36,6 +59,9 @@ struct Shared {
 
 /// A place with one simulated recorder in it. It implements the platform side
 /// of `recorders-core`.
+///
+/// Use a clock of real time when the phone can join the access point: a
+/// `ManualClock` does not wait for its TCP connection.
 #[derive(Clone)]
 pub struct Air(Arc<Shared>);
 
@@ -47,6 +73,15 @@ impl Air {
             clock,
             state: Mutex::new(State {
                 recorder,
+                network: Network {
+                    port: 8081,
+                    is_dialed: true,
+                    join_error: None,
+                    join_hangs: false,
+                    leave_error: None,
+                    is_joined: false,
+                    leaves: 0,
+                },
                 ahead: Duration::ZERO,
                 refused_connections: 0,
                 connections: 0,
@@ -72,6 +107,11 @@ impl Air {
         drop(state);
         self.0.changed.notify(usize::MAX);
         result
+    }
+
+    /// Looks at the phone's Wi-Fi, or changes it.
+    pub fn network<T>(&self, use_it: impl FnOnce(&mut Network) -> T) -> T {
+        use_it(&mut self.state().network)
     }
 
     /// Lets time pass for the recorder only.
@@ -198,5 +238,73 @@ impl Peripheral for Air {
     async fn read(&self, _: String, _: String) -> Result<Vec<u8>> {
         // Its notify characteristic cannot be read.
         Err(failed("reading is not permitted"))
+    }
+}
+
+#[async_trait]
+impl Hotspot for Air {
+    async fn join(&self, access: Arc<HotspotAccess>) -> Result<()> {
+        let network = self.network(|network| network.clone());
+        if network.join_hangs {
+            std::future::pending::<()>().await;
+        }
+        if let Some(reason) = network.join_error {
+            return Err(failed(&reason));
+        }
+        // The phone looks for the network until it is there.
+        let (name, password) = loop {
+            if let Some(found) = self.with(|recorder, now| recorder.network(now)) {
+                break found;
+            }
+            if !self.with(|recorder, _| recorder.is_wifi_on()) {
+                return Err(failed("there is no such network"));
+            }
+            let next = self.0.clock.now() + SEARCH_PAUSE;
+            self.0.clock.sleep_until(next).await;
+        };
+        if (access.ssid(), access.password()) != (name, password) {
+            return Err(failed("the name or the password is wrong"));
+        }
+        self.network(|network| network.is_joined = true);
+        let visit = Visit {
+            air: Arc::downgrade(&self.0),
+            leaves: network.leaves,
+        };
+        thread::spawn(move || socket::dial(&visit, network.port));
+        Ok(())
+    }
+
+    async fn leave(&self) -> Result<()> {
+        self.network(|network| {
+            network.leaves += 1;
+            if let Some(reason) = &network.leave_error {
+                return Err(failed(reason));
+            }
+            network.is_joined = false;
+            Ok(())
+        })
+    }
+}
+
+/// The time that the phone spends on the recorder's network.
+pub(crate) struct Visit {
+    air: Weak<Shared>,
+    /// How often the phone had left before.
+    leaves: u32,
+}
+
+impl Visit {
+    /// Does something with the recorder, or returns `None` when the network is
+    /// gone.
+    pub(crate) fn with<T>(&self, act: impl FnOnce(&mut NotePro, Duration) -> T) -> Option<T> {
+        let air = Air(self.air.upgrade()?);
+        let is_joined = air.network(|network| network.is_joined && network.leaves == self.leaves);
+        air.with(|recorder, now| (is_joined && recorder.is_wifi_on()).then(|| act(recorder, now)))
+    }
+
+    /// Whether the recorder dials. `None` when the network is gone.
+    pub(crate) fn may_dial(&self) -> Option<bool> {
+        self.with(|_, _| ())?;
+        Some(Air(self.air.upgrade()?).network(|network| network.is_dialed))
     }
 }
