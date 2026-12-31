@@ -28,6 +28,27 @@ The recorder lists the size of a recording but no checksum, and ChaCha20 does no
 
 A failed check gives `InvalidData`, and the next download starts over. A key that does not open the header gives `Unauthorized`, and the download stays on disk for the right account. RSA decryption with the wrong key returns random bytes instead of an error. In about 1 of 245 cases they have the right length, and a wrong key then looks like damage.
 
+## Comparing a retained source file
+
+Call `download.copy().source_digest()` and compare `sha256_hex` with the
+lowercase SHA-256 of your independently saved recorder file. Match the recorder, recording ID and listed byte
+count first. The driver hashes the entire file locally, from byte zero through
+the last listed byte. For an encrypted file this includes the 512-byte header and encrypted payload,
+including any prefix saved before an interruption. Transport frames and the
+converted Ogg file are outside that calculation.
+
+For a plain Ogg source the digest covers the original stream before filtering.
+A cached copy from an older driver can return `None`. To obtain a digest,
+download into an empty directory while the recording is still on the recorder.
+New filenames include the source digest. Keep the download directory under
+your control. The filename check detects accidental changes but cannot
+authenticate a file supplied by someone else.
+
+The recorder supplies no SHA-256. A match means the two files contain the
+same bytes. The digest alone cannot authorize deletion. Keep the verified
+copy and its local output file. The driver checks that file again before
+deleting the original.
+
 ## Audio
 
 The audio is mono Opus in packets of 20 ms. The last granule position divided by 48,000 is the length in seconds. Page numbers can have gaps after a pause.
