@@ -18,6 +18,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  SCCACHE_GHA_ENABLED: "on"
+  SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+  SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
   RUSTFLAGS: -D warnings
   RUSTDOCFLAGS: -D warnings
 
@@ -31,9 +34,18 @@ jobs:
         with:
           persist-credentials: false
       - &cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        id: cache
+        continue-on-error: true
+      - &enable-cache
+        name: Enable sccache
+        if: steps.cache.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          sccache --start-server
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets
       - run: cargo clippy --locked --workspace --all-targets --all-features
@@ -55,6 +67,7 @@ jobs:
     steps:
       - *checkout
       - *cache
+      - *enable-cache
       - run: cargo test --locked --workspace
       - run: cargo test --locked --workspace --all-features
 
@@ -71,6 +84,7 @@ jobs:
       - *checkout
       - run: rustup target add ${{ matrix.target }}
       - *cache
+      - *enable-cache
       - name: Use the Android NDK
         if: contains(matrix.target, 'android')
         run: |
@@ -88,6 +102,7 @@ jobs:
     steps:
       - *checkout
       - *cache
+      - *enable-cache
       - run: testing/run.sh bindings
 
   example-android:
@@ -102,10 +117,8 @@ jobs:
       - run: |
           rustup target add aarch64-linux-android x86_64-linux-android
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865' 'platforms;android-37.0'
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: examples/bindings
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - *cache
+      - *enable-cache
       - run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
         working-directory: examples/android
       - run: ./gradlew --no-daemon assembleDebug -Psimulated
@@ -117,10 +130,8 @@ jobs:
     steps:
       - *checkout
       - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: examples/bindings
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - *cache
+      - *enable-cache
       - run: ./build-bindings.sh
         working-directory: examples/apple
       - run: xcrun swift test
