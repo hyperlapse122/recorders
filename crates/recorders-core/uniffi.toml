@@ -1,0 +1,28 @@
+# All Swift bindings of an application compile into one module. Every exported
+# type, trait, and function of the `recorders` crates therefore gets the prefix
+# `Recorders` (functions: `recorders_`). `testing/run.sh` checks that none is missing.
+[bindings.swift.rename]
+Advertisement = "RecordersAdvertisement"
+Battery = "RecordersBattery"
+Bluetooth = "RecordersBluetooth"
+CancelToken = "RecordersCancelToken"
+DiscoveredRecorder = "RecordersDiscoveredRecorder"
+Download = "RecordersDownload"
+Driver = "RecordersDriver"
+Event = "RecordersEvent"
+GattProfile = "RecordersGattProfile"
+Hotspot = "RecordersHotspot"
+HotspotAccess = "RecordersHotspotAccess"
+IfUnregistered = "RecordersIfUnregistered"
+ManufacturerData = "RecordersManufacturerData"
+Peripheral = "RecordersPeripheral"
+Phase = "RecordersPhase"
+PlatformError = "RecordersPlatformError"
+Recorder = "RecordersRecorder"
+RecorderClient = "RecordersRecorderClient"
+RecorderError = "RecordersRecorderError"
+Recording = "RecordersRecording"
+Status = "RecordersStatus"
+Storage = "RecordersStorage"
+VerifiedCopy = "RecordersVerifiedCopy"
+WriteKind = "RecordersWriteKind"

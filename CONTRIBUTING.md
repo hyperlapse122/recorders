@@ -1,0 +1,41 @@
+# Contributing
+
+## Check a change
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+scripts/check-public.py
+```
+
+No recorder is needed: the tests run the drivers against simulated ones. `testing/run.sh` also builds the Swift and Kotlin bindings and drives them. It needs macOS, Xcode, a JDK, and the Kotlin compiler. To check the Plaud driver against the firmware of the recorder, see [docs/plaud/firmware.md](docs/plaud/firmware.md).
+
+Write the pull request title as a [Conventional Commit](https://www.conventionalcommits.org), such as `fix(plaud): resume after a lost chunk`. It becomes the commit message, and the changelog and the next version come from it.
+
+## Keep it public
+
+Do not add manufacturer firmware, application packages, keys, serial numbers, account data, or recordings of people. `scripts/check-public.py` looks for them in every pull request.
+
+## Release
+
+All crates share one version. The release workflow keeps a pull request open with the next version and the changelog. Merging it publishes the crates to crates.io, creates a tag such as `v0.1.0`, and creates the GitHub release with the changelog. Do not create version tags by hand.
+
+Versions follow [Semantic Versioning as Cargo reads it](https://doc.rust-lang.org/cargo/reference/semver.html):
+
+| Change | Title | From 0.1.0 | From 1.0.0 |
+| --- | --- | --- | --- |
+| Breaking | `feat!: …`, `fix!: …` | 0.2.0 | 2.0.0 |
+| Feature | `feat: …` | 0.1.1 | 1.1.0 |
+| Fix | `fix: …` | 0.1.1 | 1.0.1 |
+
+`cargo-semver-checks` compares the public API with the last release, and raises the version when a title missed a breaking change. It does not find every one, so mark those you know. The `_testing` features are not public API.
+
+GitHub does not start workflows for a pull request that a workflow opened. Close and reopen the release pull request to run its checks.
+
+To set it up once:
+
+1. In the repository settings, under Actions, allow GitHub Actions to create pull requests.
+2. Create an environment named `release`, limited to the `main` branch.
+3. crates.io can only trust a workflow for a crate that exists. For the first release, add a token with the `publish-new` and `publish-update` scopes to that environment as `CARGO_REGISTRY_TOKEN`.
+4. After the first release, add this repository, the workflow `release.yml`, and the environment `release` as a trusted publisher of each crate. Then delete the secret and the token.

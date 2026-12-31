@@ -1,0 +1,40 @@
+[package]
+name = "recorders"
+description = "Connect to AI voice recorders such as the Plaud Note Pro and the Genspark SecondBrain Note"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+# Bluetooth and Wi-Fi on macOS, Linux, and Windows.
+desktop = ["dep:recorders-desktop"]
+# One per recorder.
+genspark = ["dep:recorders-genspark"]
+plaud = ["dep:recorders-plaud"]
+# Exports the API of the selected crates through UniFFI.
+uniffi = [
+  "recorders-core/uniffi",
+  "recorders-desktop?/uniffi",
+  "recorders-genspark?/uniffi",
+  "recorders-plaud?/uniffi",
+]
+
+[dependencies]
+recorders-core.workspace = true
+recorders-genspark = { workspace = true, optional = true }
+recorders-plaud = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+recorders-desktop = { workspace = true, optional = true }
+
+[lints]
+workspace = true

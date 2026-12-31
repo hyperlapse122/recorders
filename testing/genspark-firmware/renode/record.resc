@@ -1,0 +1,16 @@
+# Hold the button to boot, press it to start a recording of a 1 kHz tone, press it again to stop.
+sysbus.sfr MicHz 1000
+sysbus.sfr MicLevel 0.25
+sysbus.sfr Pin "PB1" 0
+emulation RunFor "4.4"
+sysbus.sfr Pin "PB1" 1
+emulation RunFor "1.2"
+sysbus.sfr Pin "PB1" 0
+emulation RunFor "2.2"
+sysbus.sfr Pin "PB1" 1
+emulation RunFor "2.5"
+sysbus.sfr Pin "PB1" 0
+emulation RunFor "2.2"
+sysbus.sfr Pin "PB1" 1
+emulation RunFor "1.8"
+sysbus.cpu Fault

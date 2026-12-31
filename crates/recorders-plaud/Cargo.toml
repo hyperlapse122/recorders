@@ -1,0 +1,49 @@
+[package]
+name = "recorders-plaud"
+description = "Driver for the Plaud Note Pro voice recorder: Bluetooth sessions, verified downloads, and live audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+# The tests need the unpublished simulator.
+exclude = ["tests"]
+
+[features]
+# Exports the public API through UniFFI. The application crate generates the bindings.
+uniffi = ["dep:uniffi", "recorders-core/uniffi"]
+# The wire codecs for simulators. Not covered by semantic versioning.
+_testing = []
+
+[dependencies]
+aes = "0.9.4"
+async-io.workspace = true
+base64 = "0.23.1"
+cbc = { version = "0.2.1", features = ["alloc"] }
+chacha20 = { version = "0.10.2", features = ["zeroize"] }
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-concatenated", "tzdb-zoneinfo"] }
+event-listener.workspace = true
+futures-channel.workspace = true
+futures-lite.workspace = true
+hmac = "0.13.0"
+recorders-core.workspace = true
+rsa = { version = "0.10.0", features = ["pkcs1v15"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2.workspace = true
+uniffi = { workspace = true, optional = true }
+ureq = { version = "3.6.1", default-features = false, features = ["rustls"] }
+url = "2.5.9"
+zeroize = { version = "1.9.2", features = ["derive"] }
+
+[dev-dependencies]
+plaud-simulator = { path = "../../testing/plaud-simulator" }
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

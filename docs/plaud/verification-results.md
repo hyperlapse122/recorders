@@ -1,0 +1,83 @@
+# Plaud Note Pro: verification results
+
+This page separates what a recorder did from what only a simulation did. The code in this repository ran on December 31, 2026. The older observations come from three earlier setups that spoke the same protocol.
+
+## This repository with a physical recorder, December 31, 2026
+
+One registered Note Pro with firmware V67585, on a Mac with macOS 27.4, an iPhone, a Linux computer, and a Samsung phone with Android 17 (API level 37). The Rust columns are `recorders-desktop`. The Swift columns are the bindings and `CoreBluetoothRadio` from `examples/apple`. The Kotlin column is the bindings and `AndroidBluetooth` from `examples/android`. Each column is one run of one program.
+
+| Feature | Rust, macOS | Swift, macOS | Swift, iPhone | Rust, Linux | Kotlin, Android |
+| --- | --- | --- | --- | --- | --- |
+| Find, connect, authenticate | Passed | Passed | Passed | Passed | Passed |
+| Status, settings (read), firmware lookup | Passed | Passed | Passed | Passed | Passed |
+| Start, pause, resume, stop | Passed | Passed | Passed | Passed | Passed |
+| Live audio of 7.9 seconds, on Linux and Android 396 packets, with the same packets as the start of the download | Passed | Passed | Passed | Passed | Passed |
+| List, with exactly the new recording | Passed | Passed | Passed | Passed | Passed |
+| Cancel a download, then finish it | Passed | Passed | Passed | Passed | Passed |
+| A second full download, with the same bytes | Passed | Passed | Passed | Passed | Passed |
+| Delete the new recording, and leave the 11 others in the list | Passed | Passed | Passed | Passed | Passed |
+| Disconnect, connect again | Passed | Passed | Passed | Passed | Passed |
+
+- The recordings had about 30 seconds, and ffmpeg decoded them completely. Nobody rated the sound.
+- A connection took 2 to 5 seconds after the scan.
+- The cancelled downloads in the table had only 208 bytes. A recording of 42 minutes (10.7 MB) was therefore cancelled at 30 percent, continued on a new connection, cancelled at 60 percent, and finished, with Rust on the Mac and on Linux, with Swift on the iPhone, and with Kotlin on Android. Each part continued where the last one had ended. Every file equals a full download, which took 149 seconds (72 KB/s) on the Mac, 164 seconds (65 KB/s) on Linux, and 129 seconds (83 KB/s) on Android. ffmpeg decoded the files of the Mac and of Linux without an error.
+- The account signed in on the Mac and on Linux. The Swift and Kotlin runs restored a saved account.
+- Before the first run, no scan found the recorder, because an Android app was connected to it. It advertised again after its owner had removed that app. See [Discovery](protocol.md#discovery).
+
+Not tested with this code on a physical recorder: Windows, the button, a lost link, changes of settings or the name, registration, Find My, and the USB disk.
+
+## Physical recorder, December 27, 2026
+
+One registered Note Pro with firmware V67585 and protocol 20, used from a Mac, one Android phone, and one iPhone. Empty cells were not tested.
+
+| Feature | Mac | Android | iPhone |
+| --- | --- | --- | --- |
+| Advertisement, key exchange, account | Passed | Passed | Passed |
+| State, battery, firmware, storage | Passed | Passed | Passed |
+| Start, pause, resume, stop | Passed | Passed | Passed |
+| Events of the button | Passed | | |
+| List, with a new recording | Passed | Passed | Passed |
+| Download | Passed | Passed | Passed |
+| Continuous offsets, size, and page checksums of a download | Passed | | |
+| Playback or decoding | Passed | Passed | Passed |
+| Disconnect | Passed | Passed | Passed |
+| Connect again | Passed | Passed | |
+| Restore the account after a restart | | Passed | Passed |
+
+Three connections in a row worked from the Mac. Playback means that the position advanced or that ffmpeg decoded the file. Nobody rated the sound.
+
+What this run settled:
+
+- The replies to commands 3 and 23 have at least 16 and 13 bytes. The recorder worked with a client that rejects shorter ones.
+- A downloaded file had a second Ogg stream. Android failed to prepare or to decode files with two streams. Files with only the audio stream played on both phones.
+- The notify characteristic does not have the read property.
+- One scan missed the recorder until its owner used it. Sleep or another connected phone can be the reason.
+
+Not tested in these earlier runs: writing settings, the name, deletion, registration, Find My, USB disk, live audio, recovery after a lost link or an interrupted download, lost replies, and other firmware.
+
+## Firmware V67585 on an emulated board, December 30, 2026
+
+The unmodified application of the recorder ran on emulated hardware, with a replacement for the ROM of the chip and without a real radio, microphone, or Wi-Fi. The replies came from the application.
+
+| Feature | Result |
+| --- | --- |
+| Advertisement with the stored serial number | Passed |
+| A signature that the account service did not make | The application closes the link |
+| Session with the owner's account: status, recording, pause, button, list, download, deletion, name, charger, connect again | Passed |
+| Live audio | Passed |
+| Recovery after a lost link | Passed |
+| 45 recordings in one session | Passed |
+
+The application reads the battery every 30 seconds, so an event about it can be late. The board does not reproduce the timing of a radio.
+
+On December 31, 2026 the driver of this repository repeated the session with the owner's account, was refused with a signature that the account service did not make, and got no reply from a halted processor. See [Results](firmware.md#results).
+
+## Account service, December 30, 2026
+
+An owner's session went from the global origin to a regional one, as [Account](account.md) describes. The firmware lookup with the installed build V67585 returned V67585 again.
+
+## Simulator
+
+The tests of `recorders-plaud` drive the driver through the public API against the simulator. They cover what the physical runs did not: lost, repeated, and damaged packets, silence, lost replies, a lost link, a wrong key, a refused registration, the button during a download, and settings. The simulator shares the wire codecs with the driver. Fixed byte vectors check these codecs on their own.
+
+The simulator proves how the driver reacts. It does not prove that a recorder behaves like it.

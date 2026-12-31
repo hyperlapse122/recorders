@@ -1,0 +1,19 @@
+# All crates share the version in the workspace's Cargo.toml, so there is one
+# tag, one changelog, and one GitHub release. The `recorders` package stands for all.
+[workspace]
+release_always = false
+changelog_path = "CHANGELOG.md"
+changelog_update = false
+git_tag_enable = false
+git_release_enable = false
+pr_labels = ["release"]
+publish_timeout = "20m"
+
+[[package]]
+name = "recorders"
+changelog_update = true
+changelog_include = ["recorders-core", "recorders-plaud", "recorders-genspark", "recorders-desktop"]
+git_tag_enable = true
+git_tag_name = "v{{ version }}"
+git_release_enable = true
+git_release_name = "v{{ version }}"

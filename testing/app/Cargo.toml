@@ -1,0 +1,5 @@
+# The crate that an application owns. It is a separate workspace, as it would be
+# in the application's repository, so that it cannot enable features here.
+[workspace]
+resolver = "3"
+members = ["consumer", "unrelated"]

@@ -1,0 +1,30 @@
+[package]
+name = "recorders-core"
+description = "Device-independent types and traits for AI voice recorder drivers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[features]
+# Exports the public API through UniFFI. The application crate generates the bindings.
+uniffi = ["dep:uniffi"]
+
+[dependencies]
+async-io.workspace = true
+async-trait.workspace = true
+crc32fast.workspace = true
+event-listener.workspace = true
+futures-channel.workspace = true
+futures-lite.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+uniffi = { workspace = true, optional = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,587 @@
+            case 0: { break; } // nop
+            case 1: { idle = true; break; } // idle
+            case 2: { break; } // csync
+            case 3: { SR[11] &= ~0x200u; break; } // cli
+            case 4: { SR[11] |= 0x200u; shadow = true; break; } // sti
+            case 5: { Jump(SR[3]); break; } // rts
+            case 6: { Rti(); break; } // rti
+            case 7: { Jump(SR[2]); break; } // rtx
+            case 8: { Jump(SR[1]); break; } // rte
+            case 9: { Call(R[i.a]); break; } // call {x}
+            case 10: { Jump(R[i.a]); break; } // goto {x}
+            case 11: { R[i.a] = R[i.b]; break; } // {x} = {y}
+            case 12: { SR[14] = SR[12]; break; } // sp = usp
+            case 13: { SR[14] = SR[13]; break; } // sp = ssp
+            case 14: { SR[12] = SR[14]; break; } // usp = sp
+            case 15: { SR[13] = SR[14]; break; } // ssp = sp
+            case 17: { R[i.a] = ReadSr(i.b); break; } // {r} = {s}
+            case 18: { WriteSr(i.b, R[i.a]); break; } // {s} = {r}
+            case 19: { break; } // trigger
+            case 20: { R[i.a] = (uint)i.b; break; } // {r} = {n}
+            case 21: { R[i.a] = (uint)i.b; break; } // {r} = {n}
+            case 22: { R[i.a] = 0; break; } // {r} = 0
+            case 23: { R[i.a] = (uint)i.b; break; } // {r} = {n}
+            case 24: { R[i.a] = (uint)i.b; break; } // {r} = {n}
+            case 25: { R[i.a] = (uint)i.b; break; } // {r} = {n}
+            case 26: { WriteSr(i.a, (uint)i.b); break; } // {s} = {n}
+            case 27: { R[i.a] = NZ(R[i.a] | (uint)i.b); break; } // {r} |= {b}
+            case 28: { var ea = SR[14] + (uint)i.b; var v = Rd32(ea);  R[i.a] = v; break; } // {r} = [sp{+n}]
+            case 29: { var ea = SR[14] + (uint)i.b; var v = R[i.a]; Wr32(ea, v); break; } // [sp{+n}] = {r}
+            case 30: { var ea = R[i.b] + (uint)i.c; var v = Rd32(ea);  R[i.a] = v; break; } // {d} = [{b}+{n}]
+            case 31: { var ea = R[i.b] + (uint)i.c; var v = R[i.a]; Wr32(ea, v); break; } // [{b}+{n}] = {d}
+            case 32: { var ea = R[i.b] + (uint)i.c; var v = Rd8(ea);  R[i.a] = v; break; } // {d} = b[{b}+{n}] (u)
+            case 33: { var ea = R[i.b] + (uint)i.c; var v = R[i.a]; Wr8(ea, (byte)v); break; } // b[{b}+{n}] = {d}
+            case 34: { if(R[i.a] == 0u) Jump(next + (uint)i.b); break; } // if ({r} == 0) goto {n}
+            case 35: { if(R[i.a] != 0u) Jump(next + (uint)i.b); break; } // if ({r} != 0) goto {n}
+            case 36: { Jump(next + (uint)i.a); break; } // goto {n}
+            case 37: { Call(next + (uint)i.a); break; } // call {n}
+            case 38: { Call(next + (uint)i.a); break; } // call {n}
+            case 39: { Jump(next + (uint)i.a); break; } // goto {n}
+            case 40: { PopMask(Rl4(i.a)); break; } // {{{l}}} = [sp++]
+            case 41: { PopMask(Rl4(i.a)); Jump(Pop()); break; } // {{pc, {l}}} = [sp++]
+            case 42: { PopMask(Rl4(i.a)); SR[3] = Pop() & 0x07fffffe; break; } // {{rets, {l}}} = [sp++]
+            case 43: { PushMask(Rl4(i.a)); break; } // [--sp] = {{{l}}}
+            case 44: { Push(SR[3]); PushMask(Rl4(i.a)); break; } // [--sp] = {{rets, {l}}}
+            case 45: { PopSr((uint)i.a); break; } // {{{m}}} = [sp++]
+            case 46: { PushSr((uint)i.a); break; } // [--sp] = {{{m}}}
+            case 47: { PushMask((uint)i.a); break; } // [--sp] = {{{m}}}
+            case 48: { PushSr((uint)i.a); break; } // [--sp] = {{{m}}}
+            case 49: { var inc = R[i.c]; var ea = R[i.b]; var v = Rd32(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {d} = [{b}++={i}]
+            case 50: { var inc = R[i.c]; var ea = R[i.b]; var v = R[i.a]; Wr32(ea, v); R[i.b] = ea + inc; break; } // [{b}++={i}] = {d}
+            case 51: { var inc = R[i.c]; var ea = R[i.b]; var v = Rd16(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {d} = h[{b}++={i}] (u)
+            case 52: { var inc = R[i.c]; var ea = R[i.b]; var v = R[i.a]; Wr16(ea, (ushort)v); R[i.b] = ea + inc; break; } // h[{b}++={i}] = {d}
+            case 53: { var inc = R[i.c]; var ea = R[i.b]; var v = Rd8(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {d} = b[{b}++={i}] (u)
+            case 54: { var inc = R[i.c]; var ea = R[i.b]; var v = R[i.a]; Wr8(ea, (byte)v); R[i.b] = ea + inc; break; } // b[{b}++={i}] = {d}
+            case 55: { var inc = (uint)i.c; var ea = R[i.b]; var v = Rd32(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {d} = [{b}++={n}]
+            case 56: { var inc = (uint)i.c; var ea = R[i.b]; var v = R[i.a]; Wr32(ea, v); R[i.b] = ea + inc; break; } // [{b}++={n}] = {d}
+            case 57: { var inc = (uint)i.c; var ea = R[i.b]; var v = Rd16(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {d} = h[{b}++={n}] (u)
+            case 58: { var inc = (uint)i.c; var ea = R[i.b]; var v = R[i.a]; Wr16(ea, (ushort)v); R[i.b] = ea + inc; break; } // h[{b}++={n}] = {d}
+            case 59: { var inc = (uint)i.c; var ea = R[i.b]; var v = Rd8(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {d} = b[{b}++={n}] (u)
+            case 60: { var inc = (uint)i.c; var ea = R[i.b]; var v = R[i.a]; Wr8(ea, (byte)v); R[i.b] = ea + inc; break; } // b[{b}++={n}] = {d}
+            case 61: { R[i.a] = AddF(R[i.b], R[i.c], 0); break; } // {d} = {a} + {b}
+            case 62: { R[i.a] = AddF(R[i.b], ~(R[i.c]), 1); break; } // {d} = {a} - {b}
+            case 63: { R[i.a] = AddF(R[i.a], R[i.b], 0); break; } // {d} += {s}
+            case 64: { R[i.a] = NZ(R[i.a] * R[i.b]); break; } // {d} *= {s}
+            case 65: { R[i.a] = NZ(R[i.a] | R[i.b]); break; } // {d} |= {s}
+            case 66: { R[i.a] = NZ(R[i.a] ^ R[i.b]); break; } // {d} ^= {s}
+            case 67: { R[i.a] = NZ(R[i.a] & R[i.b]); break; } // {d} &= {s}
+            case 68: { R[i.a] = NZ(~R[i.b]); break; } // {d} = ~{s}
+            case 69: { R[i.a] = NZ(Lsl(R[i.a], R[i.b], true)); break; } // {d} <<= {s}
+            case 70: { R[i.a] = NZ(LslSat(R[i.a], R[i.b])); break; } // {d} <<<= {s}
+            case 71: { R[i.a] = NZ(Lsr(R[i.a], R[i.b], true)); break; } // {d} >>= {s}
+            case 72: { R[i.a] = NZ(Asr(R[i.a], R[i.b], true)); break; } // {d} >>>= {s}
+            case 73: { R[i.a] = NZ((byte)R[i.b]); break; } // {d} = {s}.b0 (u)
+            case 74: { R[i.a] = NZ((uint)(sbyte)R[i.b]); break; } // {d} = {s}.b0 (s)
+            case 75: { R[i.a] = NZ((ushort)R[i.b]); break; } // {d} = {s}.l (u)
+            case 76: { R[i.a] = NZ((uint)(short)R[i.b]); break; } // {d} = {s}.l (s)
+            case 77: { WP(i.a, P(i.b)); break; } // {d} = {s}
+            case 78: { WP(i.a, 0); break; } // {p} = 0
+            case 79: { SR[14] = SR[12]; break; } // sp = uspn
+            case 80: { SR[14] = SR[13]; break; } // sp = sspn
+            case 84: { var t = Rd8(R[i.a]); Wr8(R[i.a], 0xFF); SR[5] = (SR[5] & ~15u) | (t & 15u); break; } // testset b[{x}]
+            case 85: { R[i.a] = SR[11]; SR[11] &= ~0x200u; break; } // cli {x}
+            case 86: { SR[11] = (SR[11] & ~0x200u) | (R[i.a] & 0x200u); shadow = true; break; } // sti {x}
+            case 87: { Jump(next + 2u * Rd8(next + R[i.a])); break; } // tbb [{x}]
+            case 88: { Jump(next + 2u * Rd16(next + R[i.a])); break; } // tbh [{x}]
+            case 93: { Swi(i.a); break; } // swi {n}
+            case 94: { Rep(next, next + (uint)i.b, R[i.a], i.a); break; } // rep {n} {r} {{
+            case 98: { sharedLock.Drop(CoreNumber); break; } // lockclr
+            case 99: { if(!sharedLock.Take(CoreNumber)) pc = cur; break; } // lockset
+            case 106: { Jump(Pop()); break; } // pc = [sp++]
+            case 107: { Push(SR[3]); break; } // [--sp] = rets
+            case 108: { break; } // ssync
+            case 110: { R[i.a] = R[i.b]; break; } // {x} = {y}  #
+            case 116: { R[i.a] = 0; break; } // {r} = 0  #
+            case 117: { R[i.a] = AddF(R[i.b], R[i.c], 0); break; } // {d} = {a} + {b}  #
+            case 118: { R[i.a] = AddF(R[i.b], ~(R[i.c]), 1); break; } // {d} = {a} - {b}  #
+            case 119: { R[i.a] = AddF(R[i.a], R[i.b], 0); break; } // {d} += {s}  #
+            case 120: { R[i.a] = NZ(R[i.a] * R[i.b]); break; } // {d} *= {s}  #
+            case 121: { R[i.a] = NZ(R[i.a] | R[i.b]); break; } // {d} |= {s}  #
+            case 122: { R[i.a] = NZ(R[i.a] ^ R[i.b]); break; } // {d} ^= {s}  #
+            case 123: { R[i.a] = NZ(R[i.a] & R[i.b]); break; } // {d} &= {s}  #
+            case 124: { R[i.a] = NZ(~R[i.b]); break; } // {d} = ~{s}  #
+            case 125: { R[i.a] = NZ(Lsl(R[i.a], R[i.b], true)); break; } // {d} <<= {s}  #
+            case 126: { R[i.a] = NZ(LslSat(R[i.a], R[i.b])); break; } // {d} <<<= {s}  #
+            case 127: { R[i.a] = NZ(Lsr(R[i.a], R[i.b], true)); break; } // {d} >>= {s}  #
+            case 128: { R[i.a] = NZ(Asr(R[i.a], R[i.b], true)); break; } // {d} >>>= {s}  #
+            case 129: { R[i.a] = NZ((byte)R[i.b]); break; } // {d} = {s}.b0 (u)  #
+            case 130: { R[i.a] = NZ((uint)(sbyte)R[i.b]); break; } // {d} = {s}.b0 (s)  #
+            case 131: { R[i.a] = NZ((ushort)R[i.b]); break; } // {d} = {s}.l (u)  #
+            case 132: { R[i.a] = NZ((uint)(short)R[i.b]); break; } // {d} = {s}.l (s)  #
+            case 133: { WP(i.a, P(i.b)); break; } // {d} = {s}  #
+            case 134: { WP(i.a, 0); break; } // {p} = 0  #
+            case 139: { R[i.a] = AddF(R[i.a], (uint)i.b, 0); break; } // {r} += {n}
+            case 140: { R[i.a] = AddF(R[i.a], (uint)i.b, 0); break; } // {r} += {n}
+            case 141: { R[i.a] = AddF(R[i.a], (uint)i.b, 0); break; } // {r} += {n}
+            case 142: { R[i.a] = AddF(R[i.b], (uint)i.c, 0); break; } // {d} = {s} + {n}
+            case 143: { R[i.a] = SR[14] + (uint)i.b; break; } // {r} = sp + {n}
+            case 144: { SR[14] += (uint)i.a; break; } // sp += {n}
+            case 145: { var ea = R[i.b] + (uint)i.c; var v = Rd16(ea);  R[i.a] = v; break; } // {d} = h[{b}+{n}] (u)
+            case 146: { var ea = R[i.b] + (uint)i.c; var v = R[i.a]; Wr16(ea, (ushort)v); break; } // h[{b}+{n}] = {d}
+            case 147: { R[i.a] = NZ(R[i.a] ^ (uint)i.b); break; } // {r} ^= {b}
+            case 148: { R[i.a] = NZ(R[i.a] & (uint)i.b); break; } // {r} &= {b}
+            case 149: { R[i.a] = NZ(Lsl(R[i.b], (uint)i.c, true)); break; } // {d} = {s} << {n}
+            case 150: { R[i.a] = NZ(LslSat(R[i.b], (uint)i.c)); break; } // {d} = {s} <<< {n}
+            case 151: { R[i.a] = NZ(Lsr(R[i.b], (uint)i.c, true)); break; } // {d} = {s} >> {n}
+            case 152: { R[i.a] = NZ(Asr(R[i.b], (uint)i.c, true)); break; } // {d} = {s} >>> {n}
+            case 153: { Rep(next, next + (uint)i.b, (uint)i.a, -1); break; } // rep {b} {n} {{
+            case 157: { R[i.a] = AddF((uint)i.b, ~(R[i.c]), 1); break; } // {r} = {n} - {s}
+            case 159: { R[i.a] = AddF(R[i.b], R[i.c], 0); break; } // {r} = {s} + {t}
+            case 160: { R[i.a] = AddF(R[i.b], ~(R[i.c]), 1); break; } // {r} = {s} - {t}
+            case 161: { R[i.a] = AddF(R[i.b], R[i.c], (SR[5] >> 1) & 1); break; } // {r} = {s} + {t} + c
+            case 162: { R[i.a] = AddF(R[i.b], ~(R[i.c]), (SR[5] >> 1) & 1); break; } // {r} = {s} - {t} - !c
+            case 163: { R[i.a] = AddF(R[i.b], (uint)i.c, 0); break; } // {r} = {s} + {n}
+            case 164: { R[i.a] = AddF(R[i.b], ~((uint)i.c), 1); break; } // {r} = {s} - {n}
+            case 165: { R[i.a] = AddF(R[i.b], (uint)i.c, 0); break; } // {r} = {s} + {n}
+            case 166: { R[i.a] = NZ(R[i.b] * (uint)i.c); break; } // {r} = {s} * {n}
+            case 167: { R[i.a] = NZ(R[i.b] * R[i.c]); break; } // {r} = {s} * {t}
+            case 168: { R[i.a] = DivU(R[i.b], R[i.c]); break; } // {r} = {s} / {t} (u)
+            case 169: { R[i.a] = DivS(R[i.b], R[i.c]); break; } // {r} = {s} / {t} (s)
+            case 170: { WP(i.a, Div64U(P(i.b), R[i.c])); break; } // {r} = {s} / {t} (u)
+            case 171: { WP(i.a, Div64S(P(i.b), R[i.c])); break; } // {r} = {s} / {t} (s)
+            case 172: { SR[14] += (uint)i.a; break; } // sp += {n}
+            case 173: { R[i.a] = SR[14] + (uint)i.b; break; } // {r} = sp + {n}
+            case 174: { R[i.a] = NZ(R[i.b] | (uint)i.c); break; } // {r} = {s} | {n}
+            case 175: { R[i.a] = NZ(R[i.b] ^ (uint)i.c); break; } // {r} = {s} ^ {n}
+            case 176: { R[i.a] = NZ(R[i.b] & (uint)i.c); break; } // {r} = {s} & {n}
+            case 177: { R[i.a] = NZ(R[i.b] & (uint)i.c); break; } // {r} = {s} & {n}
+            case 178: { R[i.a] = NZ(R[i.b] | R[i.c]); break; } // {r} = {s} | {t}
+            case 179: { R[i.a] = NZ(R[i.b] ^ R[i.c]); break; } // {r} = {s} ^ {t}
+            case 180: { R[i.a] = NZ(R[i.b] & R[i.c]); break; } // {r} = {s} & {t}
+            case 181: { R[i.a] = NZ(R[i.b] & ~R[i.c]); break; } // {r} = {s} & ~{t}
+            case 182: { R[i.a] = NZ(R[i.b] | Bit(R[i.c])); break; } // {r} = {s} | (1 << {t})
+            case 183: { R[i.a] = NZ(R[i.b] ^ Bit(R[i.c])); break; } // {r} = {s} ^ (1 << {t})
+            case 184: { R[i.a] = NZ(R[i.b] & Bit(R[i.c])); break; } // {r} = {s} & (1 << {t})
+            case 185: { R[i.a] = NZ(R[i.b] & ~Bit(R[i.c])); break; } // {r} = {s} & ~(1 << {t})
+            case 187: { R[i.a] = NZ(Lsl(R[i.b], (uint)i.c, true)); break; } // {r} = {s} << {n}
+            case 188: { R[i.a] = NZ(LslSat(R[i.b], (uint)i.c)); break; } // {r} = {s} <<< {n}
+            case 189: { R[i.a] = NZ(Lsr(R[i.b], (uint)i.c, true)); break; } // {r} = {s} >> {n}
+            case 190: { R[i.a] = NZ(Asr(R[i.b], (uint)i.c, true)); break; } // {r} = {s} >>> {n}
+            case 191: { R[i.a] = NZ(Ror(R[i.b], (uint)i.c)); break; } // {r} = {s} <> {n}
+            case 193: { R[i.a] = NZ(Lsl(R[i.b], R[i.c], true)); break; } // {r} = {s} << {t}
+            case 194: { R[i.a] = NZ(LslSat(R[i.b], R[i.c])); break; } // {r} = {s} <<< {t}
+            case 195: { R[i.a] = NZ(Lsr(R[i.b], R[i.c], true)); break; } // {r} = {s} >> {t}
+            case 196: { R[i.a] = NZ(Asr(R[i.b], R[i.c], true)); break; } // {r} = {s} >>> {t}
+            case 197: { R[i.a] = NZ(Ror(R[i.b], R[i.c])); break; } // {r} = {s} <> {t}
+            case 199: { WP(i.a, PShift(P(i.a), (uint)i.b, 0)); break; } // {r} <<= {n}
+            case 201: { WP(i.a, PShift(P(i.a), (uint)i.b, 1)); break; } // {r} >>= {n}
+            case 202: { WP(i.a, PShift(P(i.a), (uint)i.b, 2)); break; } // {r} >>>= {n}
+            case 203: { R[i.a] = ShiftR(P(i.b), (uint)i.d, i.c != 0, i.e); break; } // {r} = {s} {n} {m} {p}
+            case 204: { R[i.a] = ShiftR(P(i.b), R[i.d], i.c != 0, i.e); break; } // {r} = {s} {n} {t} {m}
+            case 207: { WP(i.a, PShift(P(i.a), R[i.b], 0)); break; } // {r} <<= {s}
+            case 209: { WP(i.a, PShift(P(i.a), R[i.b], 1)); break; } // {r} >>= {s}
+            case 210: { WP(i.a, PShift(P(i.a), R[i.b], 2)); break; } // {r} >>>= {s}
+            case 216: { R[i.a] = NZ(Rev8(R[i.b])); break; } // {r} = rev8({s})
+            case 220: { R[i.a] = NZ(Clz(R[i.b])); break; } // {r} = clz({s})
+            case 222: { R[i.a] = NZ(Sgn(R[i.b])); break; } // {r} = zcmp({s})
+            case 226: { R[i.a] = NZ(Insert(R[i.a], R[i.b], i.c, i.d)); break; } // {r} <= insert({s}, p:{n}, l:{m})
+            case 227: { R[i.a] = NZ(Extract(R[i.b], i.c, i.d, false)); break; } // {r} = uextra({s}, p:{n}, l:{m})
+            case 228: { R[i.a] = NZ(Extract(R[i.b], i.c, i.d, true)); break; } // {r} = sextra({s}, p:{n}, l:{m})
+            case 229: { WP(i.a, ((ulong)R[i.b] * R[i.c])); break; } // {r} = {s} * {t} (u)
+            case 230: { WP(i.a, (ulong)((long)(int)R[i.b] * (int)R[i.c])); break; } // {r} = {s} * {t} (s)
+            case 231: { WP(i.a, MacC(P(i.a), ((ulong)R[i.b] * R[i.c]), false)); break; } // {r} += {s} * {t} (u)
+            case 232: { WP(i.a, MacC(P(i.a), (ulong)((long)(int)R[i.b] * (int)R[i.c]), false)); break; } // {r} += {s} * {t} (s)
+            case 233: { WP(i.a, MacC(P(i.a), ((ulong)R[i.b] * R[i.c]), true)); break; } // {r} -= {s} * {t} (u)
+            case 234: { WP(i.a, MacC(P(i.a), (ulong)((long)(int)R[i.b] * (int)R[i.c]), true)); break; } // {r} -= {s} * {t} (s)
+            case 237: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((ulong)(Rd32(s0))) * ((ulong)(Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = [{s} ++= {n}]*[{t} ++= {m}] (u)
+            case 238: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((long)((int)Rd32(s0))) * ((long)((int)Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = [{s} ++= {n}]*[{t} ++= {m}] (s)
+            case 239: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(Rd16(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += h[{s} ++= {n}]*h[{t} ++= {m}] (u)
+            case 240: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((short)Rd16(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += h[{s} ++= {n}]*h[{t} ++= {m}] (s)
+            case 241: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((ulong)(Rd32(s0))) * ((ulong)(Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += [{s} ++= {n}]*[{t} ++= {m}] (u)
+            case 242: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((long)((int)Rd32(s0))) * ((long)((int)Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += [{s} ++= {n}]*[{t} ++= {m}] (s)
+            case 243: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(Rd16(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= h[{s} ++= {n}]*h[{t} ++= {m}] (u)
+            case 244: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((short)Rd16(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= h[{s} ++= {n}]*h[{t} ++= {m}] (s)
+            case 245: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((ulong)(Rd32(s0))) * ((ulong)(Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= [{s} ++= {n}]*[{t} ++= {m}] (u)
+            case 246: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((long)((int)Rd32(s0))) * ((long)((int)Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= [{s} ++= {n}]*[{t} ++= {m}] (s)
+            case 247: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(Rd16(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = h[{s} ++= {n}]*h[{t} ++= {m}] (u)
+            case 248: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((short)Rd16(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = h[{s} ++= {n}]*h[{t} ++= {m}] (s)
+            case 249: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = h[{s} ++= {n}]*[{t} ++= {m}] (u)
+            case 250: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((int)Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = h[{s} ++= {n}]*[{t} ++= {m}] (s)
+            case 251: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += h[{s} ++= {n}]*[{t} ++= {m}] (u)
+            case 252: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((int)Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += h[{s} ++= {n}]*[{t} ++= {m}] (s)
+            case 253: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= h[{s} ++= {n}]*[{t} ++= {m}] (u)
+            case 254: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var s1 = R[i.d]; var i1 = (uint)i.e; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((int)Rd32(s1)))); R[i.d] = s1 + i1; R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= h[{s} ++= {n}]*[{t} ++= {m}] (s)
+            case 255: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((ulong)(Rd32(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = [{s} ++= {t}]*{u}  (u)
+            case 256: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((long)((int)Rd32(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = [{s} ++= {t}]*{u}  (s)
+            case 257: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((ulong)(Rd32(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += [{s} ++= {t}]*{u}  (u)
+            case 258: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((long)((int)Rd32(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += [{s} ++= {t}]*{u}  (s)
+            case 259: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((ulong)(Rd32(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= [{s} ++= {t}]*{u}  (u)
+            case 260: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((long)((int)Rd32(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= [{s} ++= {t}]*{u}  (s)
+            case 261: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = h[{s} ++= {t}]*{u}  (u)
+            case 262: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = h[{s} ++= {t}]*{u}  (s)
+            case 263: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += h[{s} ++= {t}]*{u}  (u)
+            case 264: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += h[{s} ++= {t}]*{u}  (s)
+            case 265: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= h[{s} ++= {t}]*{u}  (u)
+            case 266: { var s0 = R[i.b]; var acc = P(i.a); var i0 = R[i.c]; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= h[{s} ++= {t}]*{u}  (s)
+            case 267: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((ulong)(Rd32(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = [{s} ++= {n}]*{t} (u)
+            case 268: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((long)((int)Rd32(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = [{s} ++= {n}]*{t} (s)
+            case 269: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((ulong)(Rd32(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += [{s} ++= {n}]*{t} (u)
+            case 270: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((long)((int)Rd32(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += [{s} ++= {n}]*{t} (s)
+            case 271: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((ulong)(Rd32(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= [{s} ++= {n}]*{t} (u)
+            case 272: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((long)((int)Rd32(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= [{s} ++= {n}]*{t} (s)
+            case 273: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = h[{s} ++= {n}]*{t} (u)
+            case 274: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, m); break; } // {r} = h[{s} ++= {n}]*{t} (s)
+            case 275: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += h[{s} ++= {n}]*{t} (u)
+            case 276: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, false)); break; } // {r} += h[{s} ++= {n}]*{t} (s)
+            case 277: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((ulong)(Rd16(s0))) * ((ulong)(R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= h[{s} ++= {n}]*{t} (u)
+            case 278: { var s0 = R[i.b]; var acc = P(i.a); var i0 = (uint)i.c; var m = (ulong)(((long)((short)Rd16(s0))) * ((long)((int)R[i.d]))); R[i.b] = s0 + i0; WP(i.a, MacC(acc, m, true)); break; } // {r} -= h[{s} ++= {n}]*{t} (s)
+            case 280: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) | R[i.c]); break; } // [{r}+{n}] |= {s}
+            case 281: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) ^ R[i.c]); break; } // [{r}+{n}] ^= {s}
+            case 282: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) & R[i.c]); break; } // [{r}+{n}] &= {s}
+            case 283: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) & ~R[i.c]); break; } // [{r}+{n}] &= ~{s}
+            case 284: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) | Bit(R[i.c])); break; } // [{r}+{n}] |= 1 << {s}
+            case 285: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) ^ Bit(R[i.c])); break; } // [{r}+{n}] ^= 1 << {s}
+            case 286: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) & Bit(R[i.c])); break; } // [{r}+{n}] &= 1 << {s}
+            case 287: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) & ~Bit(R[i.c])); break; } // [{r}+{n}] &= ~(1 << {s})
+            case 288: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) + R[i.c]); break; } // [{r}+{n}] += {s}
+            case 289: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) - R[i.c]); break; } // [{r}+{n}] -= {s}
+            case 290: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Lsl(Rd32(ea), (uint)i.c, false)); break; } // [{r}+{n}] <<= {m}
+            case 292: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Lsr(Rd32(ea), (uint)i.c, false)); break; } // [{r}+{n}] >>= {m}
+            case 293: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Asr(Rd32(ea), (uint)i.c, false)); break; } // [{r}+{n}] >>>= {m}
+            case 294: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Lsl(Rd32(ea), R[i.c], false)); break; } // [{r}+{n}] <<= {s}
+            case 296: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Lsr(Rd32(ea), R[i.c], false)); break; } // [{r}+{n}] >>= {s}
+            case 297: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Asr(Rd32(ea), R[i.c], false)); break; } // [{r}+{n}] >>>= {s}
+            case 298: { var ea = SR[14] + (uint)i.b; var v = Rd64(ea);  WP(i.a, v); break; } // {r} = d[sp{+n}]
+            case 299: { var ea = SR[14] + (uint)i.a; var v = P(i.b); Wr64(ea, v); break; } // d[sp{+n}] = {r}
+            case 300: { var ea = SR[14] + (uint)i.b; var v = Rd32(ea);  R[i.a] = v; break; } // {r} = [sp{+n}]
+            case 301: { var ea = SR[14] + (uint)i.a; var v = R[i.b]; Wr32(ea, v); break; } // [sp{+n}] = {r}
+            case 302: { var ea = SR[14] + (uint)i.b; var v = Rd16(ea);  R[i.a] = v; break; } // {r} = h[sp{+n}] (u)
+            case 303: { var ea = SR[14] + (uint)i.a; var v = R[i.b]; Wr16(ea, (ushort)v); break; } // h[sp{+n}] = {r}
+            case 304: { var ea = SR[14] + (uint)i.b; var v = (uint)(short)Rd16(ea);  R[i.a] = v; break; } // {r} = h[sp{+n}] (s)
+            case 305: { var ea = SR[14] + (uint)i.b; var v = Rd8(ea);  R[i.a] = v; break; } // {r} = b[sp{+n}] (u)
+            case 306: { var ea = SR[14] + (uint)i.b; var v = (uint)(sbyte)Rd8(ea);  R[i.a] = v; break; } // {r} = b[sp{+n}] (s)
+            case 307: { var ea = SR[14] + (uint)i.a; var v = R[i.b]; Wr8(ea, (byte)v); break; } // b[sp{+n}] = {r}
+            case 308: { var ea = R[i.a] + (uint)i.b; var v = (uint)i.c; Wr32(ea, v); break; } // [{r}+{n}] = {m}
+            case 309: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) + (uint)i.c); break; } // [{r}+{n}] += {m}
+            case 310: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) + (uint)i.c); break; } // [{r}+{n}] += {m}
+            case 311: { var ea = R[i.b] + (uint)i.c; var v = Rd64(ea);  WP(i.a, v); break; } // {r} = d[{s}+{n}]
+            case 312: { var ea = R[i.b] + (uint)i.c; var v = Rd64(ea); R[i.b] = ea; WP(i.a, v); break; } // {r} = d[++{s}={n}]
+            case 313: { var ea = R[i.a] + (uint)i.b; var v = P(i.c); Wr64(ea, v); break; } // d[{r}+{n}] = {s}
+            case 314: { var ea = R[i.a] + (uint)i.b; var v = P(i.c); Wr64(ea, v); R[i.a] = ea; break; } // d[++{r}={n}] = {s}
+            case 315: { var ea = R[i.b] + R[i.c]; var v = Rd64(ea);  WP(i.a, v); break; } // {r} = d[{s}+{t}]
+            case 316: { var ea = R[i.b] + (R[i.c] << 3); var v = Rd64(ea);  WP(i.a, v); break; } // {r} = d[{s}+{t}<<3]
+            case 317: { var ea = R[i.a] + R[i.b]; var v = P(i.c); Wr64(ea, v); break; } // d[{r}+{s}] = {t}
+            case 318: { var ea = R[i.a] + (R[i.b] << 3); var v = P(i.c); Wr64(ea, v); break; } // d[{r}+{s}<<3] = {t}
+            case 319: { var ea = R[i.b] + R[i.c]; var v = Rd64(ea); R[i.b] = ea; WP(i.a, v); break; } // {r} = d[++{s}={t}]
+            case 320: { var ea = R[i.a] + R[i.b]; var v = P(i.c); Wr64(ea, v); R[i.a] = ea; break; } // d[++{r}={s}] = {t}
+            case 321: { var inc = R[i.c]; var ea = R[i.b]; var v = Rd64(ea); R[i.b] = ea + inc; WP(i.a, v); break; } // {r} = d[{s}++={t}]
+            case 322: { var inc = R[i.b]; var ea = R[i.a]; var v = P(i.c); Wr64(ea, v); R[i.a] = ea + inc; break; } // d[{r}++={s}] = {t}
+            case 323: { var inc = (uint)i.c; var ea = R[i.b]; var v = Rd64(ea); R[i.b] = ea + inc; WP(i.a, v); break; } // {r} = d[{s}++={n}]
+            case 324: { var inc = (uint)i.b; var ea = R[i.a]; var v = P(i.c); Wr64(ea, v); R[i.a] = ea + inc; break; } // d[{r}++={n}] = {s}
+            case 325: { var ea = R[i.b] + (uint)i.c; var v = Rd32(ea);  R[i.a] = v; break; } // {r} = [{s}+{n}]
+            case 326: { var ea = R[i.b] + (uint)i.c; var v = Rd32(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = [++{s}={n}]
+            case 327: { var ea = R[i.a] + (uint)i.b; var v = R[i.c]; Wr32(ea, v); break; } // [{r}+{n}] = {s}
+            case 328: { var ea = R[i.a] + (uint)i.b; var v = R[i.c]; Wr32(ea, v); R[i.a] = ea; break; } // [++{r}={n}] = {s}
+            case 329: { var ea = R[i.b] + R[i.c]; var v = Rd32(ea);  R[i.a] = v; break; } // {r} = [{s}+{t}]
+            case 330: { var ea = R[i.b] + (R[i.c] << 2); var v = Rd32(ea);  R[i.a] = v; break; } // {r} = [{s}+{t}<<2]
+            case 331: { var ea = R[i.a] + R[i.b]; var v = R[i.c]; Wr32(ea, v); break; } // [{r}+{s}] = {t}
+            case 332: { var ea = R[i.a] + (R[i.b] << 2); var v = R[i.c]; Wr32(ea, v); break; } // [{r}+{s}<<2] = {t}
+            case 333: { var ea = R[i.b] + R[i.c]; var v = Rd32(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = [++{s}={t}]
+            case 334: { var ea = R[i.a] + R[i.b]; var v = R[i.c]; Wr32(ea, v); R[i.a] = ea; break; } // [++{r}={s}] = {t}
+            case 335: { var inc = R[i.c]; var ea = R[i.b]; var v = Rd32(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = [{s}++={t}]
+            case 336: { var inc = R[i.b]; var ea = R[i.a]; var v = R[i.c]; Wr32(ea, v); R[i.a] = ea + inc; break; } // [{r}++={s}] = {t}
+            case 337: { var inc = (uint)i.c; var ea = R[i.b]; var v = Rd32(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = [{s}++={n}]
+            case 338: { var inc = (uint)i.b; var ea = R[i.a]; var v = R[i.c]; Wr32(ea, v); R[i.a] = ea + inc; break; } // [{r}++={n}] = {s}
+            case 339: { var ea = R[i.b] + (uint)i.c; var v = Rd16(ea);  R[i.a] = v; break; } // {r} = h[{s}+{n}] (u)
+            case 340: { var ea = R[i.a] + (uint)i.b; var v = R[i.c]; Wr16(ea, (ushort)v); break; } // h[{r}+{n}] = {s}
+            case 341: { var ea = R[i.b] + (uint)i.c; var v = (uint)(short)Rd16(ea);  R[i.a] = v; break; } // {r} = h[{s}+{n}] (s)
+            case 343: { var ea = R[i.b] + (uint)i.c; var v = Rd16(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = h[++{s}={n}] (u)
+            case 344: { var ea = R[i.a] + (uint)i.b; var v = R[i.c]; Wr16(ea, (ushort)v); R[i.a] = ea; break; } // h[++{r}={n}] = {s}
+            case 345: { var ea = R[i.b] + (uint)i.c; var v = (uint)(short)Rd16(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = h[++{s}={n}] (s)
+            case 347: { var inc = (uint)i.c; var ea = R[i.b]; var v = Rd16(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = h[{s}++={n}] (u)
+            case 348: { var inc = (uint)i.b; var ea = R[i.a]; var v = R[i.c]; Wr16(ea, (ushort)v); R[i.a] = ea + inc; break; } // h[{r}++={n}] = {s}
+            case 349: { var inc = (uint)i.c; var ea = R[i.b]; var v = (uint)(short)Rd16(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = h[{s}++={n}] (s)
+            case 351: { var ea = R[i.b] + R[i.c]; var v = Rd16(ea);  R[i.a] = v; break; } // {r} = h[{s}+{t}] (u)
+            case 352: { var ea = R[i.b] + R[i.c]; var v = (uint)(short)Rd16(ea);  R[i.a] = v; break; } // {r} = h[{s}+{t}] (s)
+            case 353: { var ea = R[i.b] + (R[i.c] << 1); var v = Rd16(ea);  R[i.a] = v; break; } // {r} = h[{s}+{t}<<1] (u)
+            case 354: { var ea = R[i.b] + (R[i.c] << 1); var v = (uint)(short)Rd16(ea);  R[i.a] = v; break; } // {r} = h[{s}+{t}<<1] (s)
+            case 355: { var ea = R[i.a] + R[i.b]; var v = R[i.c]; Wr16(ea, (ushort)v); break; } // h[{r}+{s}] = {t}
+            case 357: { var ea = R[i.a] + (R[i.b] << 1); var v = R[i.c]; Wr16(ea, (ushort)v); break; } // h[{r}+{s}<<1] = {t}
+            case 359: { var ea = R[i.b] + R[i.c]; var v = Rd16(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = h[++{s}={t}] (u)
+            case 360: { var ea = R[i.b] + R[i.c]; var v = (uint)(short)Rd16(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = h[++{s}={t}] (s)
+            case 361: { var ea = R[i.a] + R[i.b]; var v = R[i.c]; Wr16(ea, (ushort)v); R[i.a] = ea; break; } // h[++{r}={s}] = {t}
+            case 363: { var inc = R[i.c]; var ea = R[i.b]; var v = Rd16(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = h[{s}++={t}] (u)
+            case 364: { var inc = R[i.c]; var ea = R[i.b]; var v = (uint)(short)Rd16(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = h[{s}++={t}] (s)
+            case 365: { var inc = R[i.b]; var ea = R[i.a]; var v = R[i.c]; Wr16(ea, (ushort)v); R[i.a] = ea + inc; break; } // h[{r}++={s}] = {t}
+            case 367: { var ea = R[i.b] + (uint)i.c; var v = Rd8(ea);  R[i.a] = v; break; } // {r} = b[{s}+{n}] (u)
+            case 368: { var ea = R[i.a] + (uint)i.b; var v = R[i.c]; Wr8(ea, (byte)v); break; } // b[{r}+{n}] = {s}
+            case 369: { var ea = R[i.b] + (uint)i.c; var v = (uint)(sbyte)Rd8(ea);  R[i.a] = v; break; } // {r} = b[{s}+{n}] (s)
+            case 370: { var ea = R[i.b] + (uint)i.c; var v = Rd8(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = b[++{s}={n}] (u)
+            case 371: { var ea = R[i.a] + (uint)i.b; var v = R[i.c]; Wr8(ea, (byte)v); R[i.a] = ea; break; } // b[++{r}={n}] = {s}
+            case 372: { var ea = R[i.b] + (uint)i.c; var v = (uint)(sbyte)Rd8(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = b[++{s}={n}] (s)
+            case 373: { var inc = (uint)i.c; var ea = R[i.b]; var v = Rd8(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = b[{s}++={n}] (u)
+            case 374: { var inc = (uint)i.b; var ea = R[i.a]; var v = R[i.c]; Wr8(ea, (byte)v); R[i.a] = ea + inc; break; } // b[{r}++={n}] = {s}
+            case 375: { var inc = (uint)i.c; var ea = R[i.b]; var v = (uint)(sbyte)Rd8(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = b[{s}++={n}] (s)
+            case 376: { var ea = R[i.b] + R[i.c]; var v = Rd8(ea);  R[i.a] = v; break; } // {r} = b[{s}+{t}] (u)
+            case 377: { var ea = R[i.b] + R[i.c]; var v = (uint)(sbyte)Rd8(ea);  R[i.a] = v; break; } // {r} = b[{s}+{t}] (s)
+            case 378: { var ea = R[i.a] + R[i.b]; var v = R[i.c]; Wr8(ea, (byte)v); break; } // b[{r}+{s}] = {t}
+            case 379: { var ea = R[i.b] + R[i.c]; var v = Rd8(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = b[++{s}={t}] (u)
+            case 380: { var ea = R[i.b] + R[i.c]; var v = (uint)(sbyte)Rd8(ea); R[i.b] = ea; R[i.a] = v; break; } // {r} = b[++{s}={t}] (s)
+            case 381: { var ea = R[i.a] + R[i.b]; var v = R[i.c]; Wr8(ea, (byte)v); R[i.a] = ea; break; } // b[++{r}={s}] = {t}
+            case 382: { var inc = R[i.c]; var ea = R[i.b]; var v = Rd8(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = b[{s}++={t}] (u)
+            case 383: { var inc = R[i.c]; var ea = R[i.b]; var v = (uint)(sbyte)Rd8(ea); R[i.b] = ea + inc; R[i.a] = v; break; } // {r} = b[{s}++={t}] (s)
+            case 384: { var inc = R[i.b]; var ea = R[i.a]; var v = R[i.c]; Wr8(ea, (byte)v); R[i.a] = ea + inc; break; } // b[{r}++={s}] = {t}
+            case 385: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) | (uint)i.c); break; } // [{r}+{n}] |= {m}
+            case 386: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) ^ (uint)i.c); break; } // [{r}+{n}] ^= {m}
+            case 387: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) & (uint)i.c); break; } // [{r}+{n}] &= {m}
+            case 388: { var ea = R[i.a] + (uint)i.b; Wr32(ea, Rd32(ea) & (uint)i.c); break; } // [{r}+{n}] &= {m}
+            case 389: { PopMask((uint)i.a); SR[3] = Pop() & 0x07fffffe; break; } // {{{n}}} = [sp++]
+            case 390: { PopMask((uint)i.a); break; } // {{{n}}} = [sp++]
+            case 391: { PopMask((uint)i.a); Jump(Pop()); break; } // {{{n}}} = [sp++]
+            case 392: { Push(SR[3]); PushMask((uint)i.a); break; } // [--sp] = {{{n}}}
+            case 395: { PopSr((uint)i.a); break; } // {{{n}}} = [sp++]
+            case 397: { Multi(i.b, (uint)i.a, false, false, false); break; } // {{{n}}} = [{r}+]
+            case 398: { Multi(i.b, (uint)i.a, false, false, true); break; } // {{{n}}} = [{r}++]
+            case 399: { Multi(i.a, (uint)i.b, true, false, false); break; } // [{r}+] = {{{n}}}
+            case 400: { Multi(i.a, (uint)i.b, true, false, true); break; } // [{r}++] = {{{n}}}
+            case 401: { Multi(i.b, (uint)i.a, false, true, false); break; } // {{{n}}} = [-{r}]
+            case 402: { Multi(i.b, (uint)i.a, false, true, true); break; } // {{{n}}} = [--{r}]
+            case 403: { Multi(i.a, (uint)i.b, true, true, false); break; } // [-{r}] = {{{n}}}
+            case 404: { Multi(i.a, (uint)i.b, true, true, true); break; } // [--{r}] = {{{n}}}
+            case 405: { if(R[i.a] == R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} == {s}) goto {n}
+            case 406: { if(F(R[i.a]) == F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} == {s}) goto {n}
+            case 407: { If(R[i.a] == R[i.b], i.c, i.d); break; } // if ({r} == {s}) {{
+            case 408: { If(F(R[i.a]) == F(R[i.b]), i.c, i.d); break; } // iff ({r} == {s}) {{
+            case 409: { If(R[i.a] == (uint)i.b, i.c, i.d); break; } // if ({r} == {n}) {{
+            case 410: { If(R[i.a] == (uint)i.b, i.c, i.d); break; } // if ({r} == {n}) {{
+            case 411: { if(Cond("eq")) Jump(next + (uint)i.a); break; } // ifeq goto {n}
+            case 414: { if((R[i.a] & (uint)i.b) == 0) Jump(next + (uint)i.c); break; } // if (({r} & {n}) == 0) goto {m}
+            case 415: { if((R[i.a] & (uint)i.b) != 0) Jump(next + (uint)i.c); break; } // if (({r} & {n}) != 0) goto {m}
+            case 416: { if(R[i.a] != R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} != {s}) goto {n}
+            case 418: { If(R[i.a] != R[i.b], i.c, i.d); break; } // if ({r} != {s}) {{
+            case 420: { If(R[i.a] != (uint)i.b, i.c, i.d); break; } // if ({r} != {n}) {{
+            case 421: { If(R[i.a] != (uint)i.b, i.c, i.d); break; } // if ({r} != {n}) {{
+            case 422: { if(Cond("ne")) Jump(next + (uint)i.a); break; } // ifne goto {n}
+            case 423: { if(R[i.a] >= R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} >= {s}) goto {n}
+            case 424: { if(!(F(R[i.a]) < F(R[i.b]))) Jump(next + (uint)i.c); break; } // iff ({r} u>= {s}) goto {n}
+            case 425: { If(R[i.a] >= R[i.b], i.c, i.d); break; } // if ({r} >= {s}) {{
+            case 426: { If(!(F(R[i.a]) < F(R[i.b])), i.c, i.d); break; } // iff ({r} u>= {s}) {{
+            case 427: { If(R[i.a] >= (uint)i.b, i.c, i.d); break; } // if ({r} >= {n}) {{
+            case 428: { If(R[i.a] >= (uint)i.b, i.c, i.d); break; } // if ({r} >= {n}) {{
+            case 429: { if(Cond("cs")) Jump(next + (uint)i.a); break; } // ifcs goto {n}
+            case 430: { if(R[i.a] < R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} < {s}) goto {n}
+            case 431: { if(F(R[i.a]) < F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} < {s}) goto {n}
+            case 432: { If(R[i.a] < R[i.b], i.c, i.d); break; } // if ({r} < {s}) {{
+            case 433: { If(F(R[i.a]) < F(R[i.b]), i.c, i.d); break; } // iff ({r} < {s}) {{
+            case 434: { If(R[i.a] < (uint)i.b, i.c, i.d); break; } // if ({r} < {n}) {{
+            case 435: { If(R[i.a] < (uint)i.b, i.c, i.d); break; } // if ({r} < {n}) {{
+            case 436: { if(Cond("cc")) Jump(next + (uint)i.a); break; } // ifcc goto {n}
+            case 437: { if(--R[i.a] != 0) Jump(next + (uint)i.b); break; } // if (--{r} != 0) goto {n}
+            case 438: { If((R[i.a] & R[i.b]) == 0, i.c, i.d); break; } // if (({r} & {s}) == 0) {{
+            case 439: { If((R[i.a] & R[i.b]) != 0, i.c, i.d); break; } // if (({r} & {s}) != 0) {{
+            case 446: { If((R[i.a] & (uint)i.b) == 0, i.c, i.d); break; } // if (({r} & {n}) == 0) {{
+            case 447: { If((R[i.a] & (uint)i.b) != 0, i.c, i.d); break; } // if (({r} & {n}) != 0) {{
+            case 448: { if(R[i.a] > R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} > {s}) goto {n}
+            case 449: { if(!(F(R[i.a]) <= F(R[i.b]))) Jump(next + (uint)i.c); break; } // iff ({r} u> {s}) goto {n}
+            case 450: { If(R[i.a] > R[i.b], i.c, i.d); break; } // if ({r} > {s}) {{
+            case 451: { If(!(F(R[i.a]) <= F(R[i.b])), i.c, i.d); break; } // iff ({r} u> {s}) {{
+            case 452: { If(R[i.a] > (uint)i.b, i.c, i.d); break; } // if ({r} > {n}) {{
+            case 453: { If(R[i.a] > (uint)i.b, i.c, i.d); break; } // if ({r} > {n}) {{
+            case 454: { if(Cond("hi")) Jump(next + (uint)i.a); break; } // ifhi goto {n}
+            case 455: { if(R[i.a] <= R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} <= {s}) goto {n}
+            case 456: { if(F(R[i.a]) <= F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} <= {s}) goto {n}
+            case 457: { If(R[i.a] <= R[i.b], i.c, i.d); break; } // if ({r} <= {s}) {{
+            case 458: { If(F(R[i.a]) <= F(R[i.b]), i.c, i.d); break; } // iff ({r} <= {s}) {{
+            case 459: { If(R[i.a] <= (uint)i.b, i.c, i.d); break; } // if ({r} <= {n}) {{
+            case 460: { If(R[i.a] <= (uint)i.b, i.c, i.d); break; } // if ({r} <= {n}) {{
+            case 461: { if(Cond("ls")) Jump(next + (uint)i.a); break; } // ifls goto {n}
+            case 462: { if((int)R[i.a] >= (int)R[i.b]) Jump(next + (uint)i.c); break; } // ifs ({r} >= {s}) goto {n}
+            case 463: { if(F(R[i.a]) >= F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} >= {s}) goto {n}
+            case 464: { If((int)R[i.a] >= (int)R[i.b], i.c, i.d); break; } // ifs ({r} >= {s}) {{
+            case 465: { If(F(R[i.a]) >= F(R[i.b]), i.c, i.d); break; } // iff ({r} >= {s}) {{
+            case 466: { If((int)R[i.a] >= (int)(uint)i.b, i.c, i.d); break; } // ifs ({r} >= {n}) {{
+            case 467: { If((int)R[i.a] >= (int)(uint)i.b, i.c, i.d); break; } // ifs ({r} >= {n}) {{
+            case 468: { if(Cond("ge")) Jump(next + (uint)i.a); break; } // ifge goto {n}
+            case 469: { if((int)R[i.a] < (int)R[i.b]) Jump(next + (uint)i.c); break; } // ifs ({r} < {s}) goto {n}
+            case 470: { if(!(F(R[i.a]) >= F(R[i.b]))) Jump(next + (uint)i.c); break; } // iff ({r} u< {s}) goto {n}
+            case 471: { If((int)R[i.a] < (int)R[i.b], i.c, i.d); break; } // ifs ({r} < {s}) {{
+            case 472: { If(!(F(R[i.a]) >= F(R[i.b])), i.c, i.d); break; } // iff ({r} u< {s}) {{
+            case 473: { If((int)R[i.a] < (int)(uint)i.b, i.c, i.d); break; } // ifs ({r} < {n}) {{
+            case 474: { If((int)R[i.a] < (int)(uint)i.b, i.c, i.d); break; } // ifs ({r} < {n}) {{
+            case 475: { if(Cond("lt")) Jump(next + (uint)i.a); break; } // iflt goto {n}
+            case 476: { if((int)R[i.a] > (int)R[i.b]) Jump(next + (uint)i.c); break; } // ifs ({r} > {s}) goto {n}
+            case 477: { if(F(R[i.a]) > F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} > {s}) goto {n}
+            case 478: { If((int)R[i.a] > (int)R[i.b], i.c, i.d); break; } // ifs ({r} > {s}) {{
+            case 479: { If(F(R[i.a]) > F(R[i.b]), i.c, i.d); break; } // iff ({r} > {s}) {{
+            case 480: { If((int)R[i.a] > (int)(uint)i.b, i.c, i.d); break; } // ifs ({r} > {n}) {{
+            case 481: { If((int)R[i.a] > (int)(uint)i.b, i.c, i.d); break; } // ifs ({r} > {n}) {{
+            case 482: { if(Cond("gt")) Jump(next + (uint)i.a); break; } // ifgt goto {n}
+            case 483: { if((int)R[i.a] <= (int)R[i.b]) Jump(next + (uint)i.c); break; } // ifs ({r} <= {s}) goto {n}
+            case 484: { if(!(F(R[i.a]) > F(R[i.b]))) Jump(next + (uint)i.c); break; } // iff ({r} u<= {s}) goto {n}
+            case 485: { If((int)R[i.a] <= (int)R[i.b], i.c, i.d); break; } // ifs ({r} <= {s}) {{
+            case 486: { If(!(F(R[i.a]) > F(R[i.b])), i.c, i.d); break; } // iff ({r} u<= {s}) {{
+            case 487: { If((int)R[i.a] <= (int)(uint)i.b, i.c, i.d); break; } // ifs ({r} <= {n}) {{
+            case 488: { If((int)R[i.a] <= (int)(uint)i.b, i.c, i.d); break; } // ifs ({r} <= {n}) {{
+            case 489: { if(Cond("le")) Jump(next + (uint)i.a); break; } // ifle goto {n}
+            case 491: { R[i.a] = FtoI(R[i.b], "even"); break; } // {r} = ftoi({s}) (even)
+            case 492: { R[i.a] = FtoI(R[i.b], "trunc"); break; } // {r} = ftoi({s}) (trunc)
+            case 493: { R[i.a] = FtoI(R[i.b], "ceil"); break; } // {r} = ftoi({s}) (ceil)
+            case 494: { R[i.a] = FtoI(R[i.b], "floor"); break; } // {r} = ftoi({s}) (floor)
+            case 495: { R[i.a] = FtoU(R[i.b], "even"); break; } // {r} = ftou({s}) (even)
+            case 496: { R[i.a] = FtoU(R[i.b], "trunc"); break; } // {r} = ftou({s}) (trunc)
+            case 497: { R[i.a] = FtoU(R[i.b], "ceil"); break; } // {r} = ftou({s}) (ceil)
+            case 498: { R[i.a] = FtoU(R[i.b], "floor"); break; } // {r} = ftou({s}) (floor)
+            case 499: { R[i.a] = U((float)(int)R[i.b]); break; } // {r} = itof({s})
+            case 500: { R[i.a] = U((float)R[i.b]); break; } // {r} = utof({s})
+            case 507: { R[i.a] = U(F(R[i.b]) + F(R[i.c])); break; } // {r} = {s} + {t} (f)
+            case 508: { R[i.a] = U(F(R[i.b]) - F(R[i.c])); break; } // {r} = {s} - {t} (f)
+            case 509: { R[i.a] = U(F(R[i.b]) * F(R[i.c])); break; } // {r} = {s} * {t} (f)
+            case 510: { R[i.a] = U(F(R[i.b]) / F(R[i.c])); break; } // {r} = {s} / {t} (f)
+            case 511: { R[i.a] = FMinMax(R[i.b], R[i.c], false); break; } // {r} = fmin({s}, {t})
+            case 512: { R[i.a] = FMinMax(R[i.b], R[i.c], true); break; } // {r} = fmax({s}, {t})
+            case 513: { R[i.a] = U(Fma(F(R[i.b]), F(R[i.c]), F(R[i.a]), false)); break; } // {r} += {s} * {t} (f)
+            case 514: { R[i.a] = U(Fma(F(R[i.b]), F(R[i.c]), F(R[i.a]), true)); break; } // {r} -= {s} * {t} (f)
+            case 516: { R[i.a] = SetHalf(R[i.a], i.b, NZ((uint)Math.Clamp((int)(short)(R[i.c] >> (16 * i.d)), -128, 127))); break; } // {r}{n} = sat8({s}{m}) (s)
+            case 518: { R[i.a] = NZ((uint)Math.Clamp((int)R[i.b], -32768, 32767)); break; } // {r} = sat16({s}) (s)
+            case 519: { R[i.a] = XchgSat(R[i.b], R[i.c]); break; } // {r} = {s} >< {t} (sat)
+            case 521: { WP(i.a, XchgSat64(P(i.a), R[i.b])); break; } // {r} ><= {s} (sat)
+            case 525: { R[i.a] = ShiftSat(P(i.b), R[i.c]); break; } // {r} = {s} >> {t} (s)
+            case 526: { WP(i.a, Copex(P(i.b), (uint)i.c & 31)); break; } // {r} = copex({s}) ({n})
+            case 535: { var v = R[i.b]; WP(i.a, (ulong)(ushort)(sbyte)v | (ulong)(ushort)(sbyte)(v >> 8) << 16 | (ulong)(ushort)(sbyte)(v >> 16) << 32 | (ulong)(ushort)(sbyte)(v >> 24) << 48); break; } // {r} = unpackb({s}) (s)
+            case 574: { R[i.a] = Abs(R[i.b]); break; } // {r} = abs({s})
+            case 576: { R[i.a] = (uint)Math.Max((uint)R[i.b], (uint)R[i.c]); break; } // {r} = umax({s}, {t})
+            case 577: { R[i.a] = (uint)Math.Max((int)R[i.b], (int)R[i.c]); break; } // {r} = smax({s}, {t})
+            case 578: { R[i.a] = (uint)Math.Min((uint)R[i.b], (uint)R[i.c]); break; } // {r} = umin({s}, {t})
+            case 579: { R[i.a] = (uint)Math.Min((int)R[i.b], (int)R[i.c]); break; } // {r} = smin({s}, {t})
+            case 697: { WP(i.a, Mul2(R[i.b] >> (16 * i.c), R[i.e] >> (16 * i.f), R[i.b] >> (16 * i.d), R[i.e] >> (16 * i.g), i.h)); break; } // {r} = {s}{n},{s}{m} *|* {t}{p},{t}{q} {i}
+            case 734: { if(R[i.a] == (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} == {i}) goto {n}
+            case 735: { if(R[i.a] != (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} != {i}) goto {n}
+            case 736: { if(R[i.a] >= (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} >= {i}) goto {n}
+            case 737: { if(R[i.a] < (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} < {i}) goto {n}
+            case 738: { if(R[i.a] > (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} > {i}) goto {n}
+            case 739: { if(R[i.a] <= (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} <= {i}) goto {n}
+            case 740: { if((int)R[i.a] >= (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} >= {i}) goto {n}
+            case 741: { if((int)R[i.a] < (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} < {i}) goto {n}
+            case 742: { if((int)R[i.a] > (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} > {i}) goto {n}
+            case 743: { if((int)R[i.a] <= (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} <= {i}) goto {n}
+            case 744: { if((R[i.a] & R[i.b]) == 0) Jump(next + (uint)i.c); break; } // if (({r} & {s}) == 0) goto {n}
+            case 745: { if((R[i.a] & R[i.b]) != 0) Jump(next + (uint)i.c); break; } // if (({r} & {s}) != 0) goto {n}
+            case 746: { if(R[i.a] == (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} == {i}) goto {n}
+            case 747: { if(R[i.a] == (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} == {i}) goto {n}
+            case 748: { if(R[i.a] != (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} != {i}) goto {n}
+            case 749: { if(R[i.a] != (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} != {i}) goto {n}
+            case 750: { if(R[i.a] >= (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} >= {i}) goto {n}
+            case 751: { if(R[i.a] >= (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} >= {i}) goto {n}
+            case 752: { if(R[i.a] < (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} < {i}) goto {n}
+            case 753: { if(R[i.a] < (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} < {i}) goto {n}
+            case 754: { if(R[i.a] > (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} > {i}) goto {n}
+            case 755: { if(R[i.a] > (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} > {i}) goto {n}
+            case 756: { if(R[i.a] <= (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} <= {i}) goto {n}
+            case 757: { if(R[i.a] <= (uint)i.b) Jump(next + (uint)i.c); break; } // if ({r} <= {i}) goto {n}
+            case 758: { if((int)R[i.a] >= (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} >= {i}) goto {n}
+            case 759: { if((int)R[i.a] >= (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} >= {i}) goto {n}
+            case 760: { if((int)R[i.a] < (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} < {i}) goto {n}
+            case 761: { if((int)R[i.a] < (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} < {i}) goto {n}
+            case 762: { if((int)R[i.a] > (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} > {i}) goto {n}
+            case 763: { if((int)R[i.a] > (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} > {i}) goto {n}
+            case 764: { if((int)R[i.a] <= (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} <= {i}) goto {n}
+            case 765: { if((int)R[i.a] <= (int)(uint)i.b) Jump(next + (uint)i.c); break; } // ifs ({r} <= {i}) goto {n}
+            case 766: { if(R[i.a] == R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} == {s}) goto {n}
+            case 767: { if(R[i.a] != R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} != {s}) goto {n}
+            case 768: { if(R[i.a] >= R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} >= {s}) goto {n}
+            case 769: { if(R[i.a] < R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} < {s}) goto {n}
+            case 770: { if(R[i.a] > R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} > {s}) goto {n}
+            case 771: { if(R[i.a] <= R[i.b]) Jump(next + (uint)i.c); break; } // if ({r} <= {s}) goto {n}
+            case 772: { if((int)R[i.a] >= (int)R[i.b]) Jump(next + (uint)i.c); break; } // ifs ({r} >= {s}) goto {n}
+            case 773: { if((int)R[i.a] < (int)R[i.b]) Jump(next + (uint)i.c); break; } // ifs ({r} < {s}) goto {n}
+            case 774: { if((int)R[i.a] > (int)R[i.b]) Jump(next + (uint)i.c); break; } // ifs ({r} > {s}) goto {n}
+            case 775: { if((int)R[i.a] <= (int)R[i.b]) Jump(next + (uint)i.c); break; } // ifs ({r} <= {s}) goto {n}
+            case 776: { if(F(R[i.a]) == F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} == {s}) goto {n}
+            case 778: { if(!(F(R[i.a]) < F(R[i.b]))) Jump(next + (uint)i.c); break; } // iff ({r} u>= {s}) goto {n}
+            case 779: { if(F(R[i.a]) < F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} < {s}) goto {n}
+            case 780: { if(!(F(R[i.a]) <= F(R[i.b]))) Jump(next + (uint)i.c); break; } // iff ({r} u> {s}) goto {n}
+            case 781: { if(F(R[i.a]) <= F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} <= {s}) goto {n}
+            case 782: { if(F(R[i.a]) >= F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} >= {s}) goto {n}
+            case 783: { if(!(F(R[i.a]) >= F(R[i.b]))) Jump(next + (uint)i.c); break; } // iff ({r} u< {s}) goto {n}
+            case 784: { if(F(R[i.a]) > F(R[i.b])) Jump(next + (uint)i.c); break; } // iff ({r} > {s}) goto {n}
+            case 785: { if(!(F(R[i.a]) > F(R[i.b]))) Jump(next + (uint)i.c); break; } // iff ({r} u<= {s}) goto {n}
+            case 786: { R[i.a] = U(F(R[i.b]) + F(R[i.c])); break; } // {d} = {a} + {b} (f)  #
+            case 787: { R[i.a] = U(F(R[i.b]) - F(R[i.c])); break; } // {d} = {a} - {b} (f)  #
+            case 788: { R[i.a] = U(F(R[i.b]) * F(R[i.c])); break; } // {d} = {a} * {b} (f)  #
+            case 789: { R[i.a] = U(F(R[i.b]) / F(R[i.c])); break; } // {d} = {a} / {b} (f)  #
+            case 791: { R[i.a] = FMinMax(R[i.b], R[i.c], false); break; } // {d} = fmin({a}, {b})  #
+            case 792: { R[i.a] = FMinMax(R[i.b], R[i.c], true); break; } // {d} = fmax({a}, {b})  #
+            case 793: { R[i.a] = U(Fma(F(R[i.b]), F(R[i.c]), F(R[i.a]), false)); break; } // {d} += {a} * {b} (f)  #
+            case 794: { R[i.a] = U(Fma(F(R[i.b]), F(R[i.c]), F(R[i.a]), true)); break; } // {d} -= {a} * {b} (f)  #
+            case 795: { R[i.a] = FtoI(R[i.b], "even"); break; } // {d} = ftoi({s}) (even)  #
+            case 796: { R[i.a] = FtoI(R[i.b], "trunc"); break; } // {d} = ftoi({s}) (trunc)  #
+            case 797: { R[i.a] = FtoI(R[i.b], "ceil"); break; } // {d} = ftoi({s}) (ceil)  #
+            case 798: { R[i.a] = FtoI(R[i.b], "floor"); break; } // {d} = ftoi({s}) (floor)  #
+            case 799: { R[i.a] = FtoU(R[i.b], "even"); break; } // {d} = ftou({s}) (even)  #
+            case 800: { R[i.a] = FtoU(R[i.b], "trunc"); break; } // {d} = ftou({s}) (trunc)  #
+            case 801: { R[i.a] = FtoU(R[i.b], "ceil"); break; } // {d} = ftou({s}) (ceil)  #
+            case 802: { R[i.a] = FtoU(R[i.b], "floor"); break; } // {d} = ftou({s}) (floor)  #
+            case 807: { R[i.a] = U((float)(int)R[i.b]); break; } // {d} = itof({s})  #
+            case 808: { R[i.a] = U((float)R[i.b]); break; } // {d} = utof({s})  #
+            case 811: { Call(next + (uint)i.a); break; } // call {n}
+            case 815: { R[i.a] = (uint)i.b; break; } // {d} = {n}  #
+            case 816: { R[i.a] = (uint)i.b; break; } // {r} = {n}  #
+            case 817: { R[i.a] = (uint)i.b; break; } // {r} = {s}  #
+            case 818: { WP(i.b, R[i.a]); break; } // {s} = {r}  #
+            case 820: { R[i.a] = NZ(Rev8(R[i.b])); break; } // {d} = rev8({s})  #
+            case 825: { R[i.a] = NZ(Clz(R[i.b])); break; } // {d} = clz({s})  #
+            case 827: { R[i.a] = NZ(Sgn(R[i.b])); break; } // {d} = zcmp({s})  #
+            case 828: { R[i.a] = AddF(R[i.b], ~(R[i.c]), 1); break; } // {d} = {a} - {b}  #
+            case 829: { R[i.a] = AddF(R[i.b], R[i.c], (SR[5] >> 1) & 1); break; } // {d} = {a} + {b} + c  #
+            case 830: { R[i.a] = AddF(R[i.b], ~(R[i.c]), (SR[5] >> 1) & 1); break; } // {d} = {a} - {b} - !c  #
+            case 831: { R[i.a] = NZ(R[i.b] & ~R[i.c]); break; } // {d} = {a} & ~{b}  #
+            case 832: { R[i.a] = DivU(R[i.b], R[i.c]); break; } // {d} = {a} / {b} (u)  #
+            case 833: { R[i.a] = DivS(R[i.b], R[i.c]); break; } // {d} = {a} / {b} (s)  #
+            case 834: { R[i.a] = AddF(R[i.b], (uint)i.c, 0); break; } // {d} = {s} + {n}  #
+            case 835: { R[i.a] = NZ(Lsl(R[i.b], (uint)i.c, true)); break; } // {d} = {s} << {n}  #
+            case 836: { R[i.a] = NZ(LslSat(R[i.b], (uint)i.c)); break; } // {d} = {s} <<< {n}  #
+            case 837: { R[i.a] = NZ(Lsr(R[i.b], (uint)i.c, true)); break; } // {d} = {s} >> {n}  #
+            case 838: { R[i.a] = NZ(Asr(R[i.b], (uint)i.c, true)); break; } // {d} = {s} >>> {n}  #
+            case 839: { R[i.a] = AddF(R[i.b], (uint)i.c, 0); break; } // {d} = {s} + {n}  #
+            case 840: { WP(i.a, PShift(P(i.a), (uint)i.b, 0)); break; } // {p} <<= {n}  #
+            case 841: { WP(i.a, PShift(P(i.a), R[i.b], 0)); break; } // {p} <<= {r}  #
+            case 844: { WP(i.a, PShift(P(i.a), (uint)i.b, 1)); break; } // {p} >>= {n}  #
+            case 845: { WP(i.a, PShift(P(i.a), R[i.b], 1)); break; } // {p} >>= {r}  #
+            case 846: { WP(i.a, PShift(P(i.a), (uint)i.b, 2)); break; } // {p} >>>= {n}  #
+            case 847: { WP(i.a, PShift(P(i.a), R[i.b], 2)); break; } // {p} >>>= {r}  #
+            case 850: { R[i.a] = AddF((uint)i.b, ~(R[i.c]), 1); break; } // {r} = {n} - {s}  #
+            case 851: { R[i.a] = NZ(R[i.b] * (uint)i.c); break; } // {r} = {s} * {n}  #
+            case 852: { WP(i.a, Div64U(P(i.b), R[i.c])); break; } // {r} = {s} / {t} (u)  #
+            case 853: { WP(i.a, Div64S(P(i.b), R[i.c])); break; } // {r} = {s} / {t} (s)  #
+            case 854: { R[i.a] = NZ(R[i.b] & (uint)i.c); break; } // {r} = {s} & {n}  #
+            case 855: { R[i.a] = NZ(R[i.b] | Bit(R[i.c])); break; } // {r} = {s} | (1 << {t})  #
+            case 856: { R[i.a] = NZ(R[i.b] ^ Bit(R[i.c])); break; } // {r} = {s} ^ (1 << {t})  #
+            case 857: { R[i.a] = NZ(R[i.b] & Bit(R[i.c])); break; } // {r} = {s} & (1 << {t})  #
+            case 858: { R[i.a] = NZ(R[i.b] & ~Bit(R[i.c])); break; } // {r} = {s} & ~(1 << {t})  #
+            case 860: { R[i.a] = NZ(Ror(R[i.b], (uint)i.c)); break; } // {r} = {s} <> {n}  #
+            case 862: { R[i.a] = NZ(Ror(R[i.b], R[i.c])); break; } // {r} = {s} <> {t}  #
+            case 864: { R[i.a] = ShiftR(P(i.b), (uint)i.d, i.c != 0, i.e); break; } // {r} = {s} {n} {m} {p}  #
+            case 865: { R[i.a] = ShiftR(P(i.b), R[i.d], i.c != 0, i.e); break; } // {r} = {s} {n} {t} {m}  #
+            case 875: { R[i.a] = NZ(Insert(R[i.a], R[i.b], i.c, i.d)); break; } // {r} <= insert({s}, p:{n}, l:{m})  #
+            case 876: { R[i.a] = NZ(Extract(R[i.b], i.c, i.d, false)); break; } // {r} = uextra({s}, p:{n}, l:{m})  #
+            case 877: { R[i.a] = NZ(Extract(R[i.b], i.c, i.d, true)); break; } // {r} = sextra({s}, p:{n}, l:{m})  #
+            case 878: { WP(i.a, ((ulong)R[i.b] * R[i.c])); break; } // {r} = {s} * {t} (u)  #
+            case 879: { WP(i.a, (ulong)((long)(int)R[i.b] * (int)R[i.c])); break; } // {r} = {s} * {t} (s)  #
+            case 880: { WP(i.a, MacC(P(i.a), ((ulong)R[i.b] * R[i.c]), false)); break; } // {r} += {s} * {t} (u)  #
+            case 881: { WP(i.a, MacC(P(i.a), (ulong)((long)(int)R[i.b] * (int)R[i.c]), false)); break; } // {r} += {s} * {t} (s)  #
+            case 882: { WP(i.a, MacC(P(i.a), ((ulong)R[i.b] * R[i.c]), true)); break; } // {r} -= {s} * {t} (u)  #
+            case 883: { WP(i.a, MacC(P(i.a), (ulong)((long)(int)R[i.b] * (int)R[i.c]), true)); break; } // {r} -= {s} * {t} (s)  #
+            case 897: { WP(i.a, Copex(P(i.b), (uint)i.c & 31)); break; } // {r} = copex({s}) ({n})  #
+            case 945: { R[i.a] = Abs(R[i.b]); break; } // {r} = abs({s})  #
+            case 947: { R[i.a] = (uint)Math.Max((uint)R[i.b], (uint)R[i.c]); break; } // {r} = umax({s}, {t})  #
+            case 948: { R[i.a] = (uint)Math.Max((int)R[i.b], (int)R[i.c]); break; } // {r} = smax({s}, {t})  #
+            case 949: { R[i.a] = (uint)Math.Min((uint)R[i.b], (uint)R[i.c]); break; } // {r} = umin({s}, {t})  #
+            case 950: { R[i.a] = (uint)Math.Min((int)R[i.b], (int)R[i.c]); break; } // {r} = smin({s}, {t})  #
+            case 1008: { WP(i.a, Mul2(R[i.b] >> (16 * i.c), R[i.e] >> (16 * i.f), R[i.b] >> (16 * i.d), R[i.e] >> (16 * i.g), i.h)); break; } // {r} = {s}{n},{s}{m} *|* {t}{p},{t}{q} {i}  #
+            case 1027: { R[i.a] = AddF(R[i.b], R[i.c], 0); break; } // {r} = {s} + {t}  #
+            case 1028: { R[i.a] = AddF(R[i.b], ~((uint)i.c), 1); break; } // {r} = {s} - {n}  #
+            case 1029: { R[i.a] = NZ(R[i.b] * R[i.c]); break; } // {r} = {s} * {t}  #
+            case 1030: { R[i.a] = NZ(R[i.b] | (uint)i.c); break; } // {r} = {s} | {n}  #
+            case 1031: { R[i.a] = NZ(R[i.b] ^ (uint)i.c); break; } // {r} = {s} ^ {n}  #
+            case 1032: { R[i.a] = NZ(R[i.b] & (uint)i.c); break; } // {r} = {s} & {n}  #
+            case 1033: { R[i.a] = NZ(R[i.b] | R[i.c]); break; } // {r} = {s} | {t}  #
+            case 1034: { R[i.a] = NZ(R[i.b] ^ R[i.c]); break; } // {r} = {s} ^ {t}  #
+            case 1035: { R[i.a] = NZ(R[i.b] & R[i.c]); break; } // {r} = {s} & {t}  #
+            case 1036: { R[i.a] = NZ(Lsl(R[i.b], R[i.c], true)); break; } // {r} = {s} << {t}  #
+            case 1037: { R[i.a] = NZ(LslSat(R[i.b], R[i.c])); break; } // {r} = {s} <<< {t}  #
+            case 1038: { R[i.a] = NZ(Lsr(R[i.b], R[i.c], true)); break; } // {r} = {s} >> {t}  #
+            case 1039: { R[i.a] = NZ(Asr(R[i.b], R[i.c], true)); break; } // {r} = {s} >>> {t}  #
+            case 1100: { R[i.a] = AddF(R[i.a], (uint)i.b, 0); break; } // {r} += {n}
+            case 1101: { if((R[i.a] & (uint)i.b) == 0) Jump(next + (uint)i.c); break; } // if (({r} & {i}) == 0) goto {n}
+            case 1102: { if((R[i.a] & (uint)i.b) != 0) Jump(next + (uint)i.c); break; } // if (({r} & {i}) != 0) goto {n}
+            case 1108: { if(!(F(R[i.a]) < F(R[i.b])) && !(F(R[i.a]) > F(R[i.b]))) Jump(next + (uint)i.c); break; } // iff ({r} u== {s}) goto {n}
