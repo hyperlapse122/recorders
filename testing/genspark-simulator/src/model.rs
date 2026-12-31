@@ -294,6 +294,9 @@ pub struct Note {
     files: Vec<Stored>,
     listing: Option<Listing>,
     first_number: usize,
+    /// The last file packet over Bluetooth, and whether packets before it were
+    /// left out.
+    position: (usize, bool),
     serial: u64,
     recording: Option<Take>,
     pressed: Option<(Action, Duration)>,
@@ -317,6 +320,7 @@ impl Note {
             files: options.recordings.clone(),
             listing: None,
             first_number: 0,
+            position: (0, false),
             serial: 0,
             recording: None,
             pressed: None,
@@ -758,6 +762,16 @@ impl Note {
                     self.send_file(file, packet);
                 }
             }
+            // A physical recorder stops answering when this arrives over Bluetooth
+            // while it sends a packet. Between packets it is harmless.
+            "filecmd"
+                if self
+                    .link
+                    .as_ref()
+                    .is_some_and(|link| !link.outbox.is_empty()) =>
+            {
+                self.disconnect();
+            }
             "delfile" => {
                 let file = first.parse().ok().and_then(|number| self.file(number));
                 let Some(file) = file.filter(|file| file.name == second) else {
@@ -864,12 +878,26 @@ impl Note {
             let message = self.file_packet("opusfile", &file, number, packet - 1, size);
             self.notify(&message.unwrap_or_default());
         }
+        let (last, has_gap) = self.position;
+        self.position = (packet, packet > 1 && (has_gap || packet > last + 1));
+        let file = self.with_padding(file, size);
         if let Some(mut message) = self.file_packet("opusfile", &file, number, packet, size) {
             if take(&mut self.faults.damaged_file_packets) {
                 damage(&mut message);
             }
             self.notify(&message);
         }
+    }
+
+    /// A physical recorder counts what it sent. When packets were left out, it
+    /// fills the last one up to the full size.
+    fn with_padding(&self, mut file: Stored, size: usize) -> Stored {
+        if self.position.1 {
+            let mut bytes = file.bytes.to_vec();
+            bytes.resize(bytes.len().next_multiple_of(size), 0xAA);
+            file.bytes = bytes.into();
+        }
+        file
     }
 
     pub(crate) fn file_packet(

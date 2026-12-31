@@ -168,7 +168,10 @@ fn a_packet_that_stays_damaged_ends_the_download_but_not_the_connection() {
             matches!(error, RecorderError::InvalidData { .. }),
             "{error:?}"
         );
-        assert_eq!(bench.note.commands("filecmd"), ["filecmd#0"]);
+        assert_eq!(
+            bench.note.commands("opusfile").last().unwrap(),
+            "opusfile#0#0#0#0#0"
+        );
         bench.download(&recorder, &listed[0]).await.unwrap();
     });
 }
@@ -229,7 +232,10 @@ fn a_cancelled_download_continues_where_it_stopped() {
         let result = bench.download(&cancellable, &listed[0]).await;
         assert_eq!(result.unwrap_err(), RecorderError::Cancelled);
         assert_eq!(bench.files("partial"), 1);
-        assert_eq!(bench.note.commands("filecmd"), ["filecmd#0"]);
+        assert_eq!(
+            bench.note.commands("opusfile").last().unwrap(),
+            "opusfile#0#0#0#0#0"
+        );
         recorder.status().await.unwrap();
         bench.note.note(|note| note.clear_log());
         let download = bench.download(&recorder, &listed[0]).await.unwrap();
@@ -382,7 +388,10 @@ fn the_button_ends_a_download() {
             .when("opusfile#0#0#2", |note| note.press(Action::Start));
         let result = bench.download(&recorder, &listed[0]).await;
         assert_eq!(result.unwrap_err(), RecorderError::Busy);
-        assert_eq!(bench.note.commands("filecmd"), ["filecmd#0"]);
+        assert_eq!(
+            bench.note.commands("opusfile").last().unwrap(),
+            "opusfile#0#0#0#0#0"
+        );
         event(&recorder, |event| {
             matches!(
                 event,

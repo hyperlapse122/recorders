@@ -145,16 +145,22 @@ impl Layout {
         offset / self.width + 1
     }
 
-    /// Where the packet belongs in the file.
-    pub(crate) fn position(&self, packet: &Packet) -> Result<u64> {
+    /// Where the packet belongs in the file, and its bytes of the file.
+    ///
+    /// The recorder counts what it sent, not where it is. After a download left
+    /// packets out, it fills the last one up to the full width. The CRC-32 of the
+    /// file covers this, because only a download with one leaves packets out.
+    pub(crate) fn place<'a>(&self, packet: &'a Packet) -> Result<(u64, &'a [u8])> {
         let position = packet.number.saturating_sub(1).saturating_mul(self.width);
+        let length = packet.data.len() as u64;
         if packet.total != self.packets
             || !(1..=self.packets).contains(&packet.number)
-            || packet.data.len() as u64 != self.width.min(self.bytes - position)
+            || (length != self.width && length != self.bytes - position)
         {
             return Err(invalid("a packet does not fit into the recording"));
         }
-        Ok(position)
+        let length = length.min(self.bytes - position);
+        Ok((position, &packet.data[..length as usize]))
     }
 
     pub(crate) fn packets(&self) -> u64 {
@@ -345,13 +351,20 @@ impl GensparkSession {
         operation.check()?;
         let source = Source::File { number };
         let result = self.packets(source, recording, partial, operation).await;
-        // The number 0 ends the transfer. The command ends it early.
-        let end = match &result {
-            Ok(()) => file_request("opusfile", 0, number, 0),
+        match &result {
             Err(RecorderError::Disconnected { .. }) => return result,
-            Err(_) => "*APP#filecmd#0#".to_owned(),
-        };
-        let ended = self.send(end).await;
+            // Let the recorder finish the packet that was asked for. A command that
+            // interrupts it, `*APP#filecmd#0#`, makes a recorder lose the link.
+            Err(RecorderError::Cancelled) => {
+                let parse = |answer: &[u8]| answer.starts_with(b"*DEV#opusfile#").then_some(());
+                let _ = self
+                    .answer(&operation.wind_down(), PACKET_LIMIT, parse)
+                    .await;
+            }
+            _ => {}
+        }
+        // The number 0 ends the transfer.
+        let ended = self.send(file_request("opusfile", 0, number, 0)).await;
         if self.decoder.incoming().is_some() {
             self.decoder.abandon();
         }
@@ -372,7 +385,8 @@ impl GensparkSession {
     ) -> Result<()> {
         let first = self.packet(operation, source, 1).await?;
         let layout = Layout::new(&first, partial.total());
-        partial.write(layout.position(&first)?, &first.data)?;
+        let (position, data) = layout.place(&first)?;
+        partial.write(position, data)?;
         let mut number = match recording.crc32 {
             // The first packet of the rest can overlap with the partial file.
             Some(_) => layout.packet_at(partial.offset()).max(2),
@@ -380,7 +394,8 @@ impl GensparkSession {
         };
         while number <= layout.packets() {
             let packet = self.packet(operation, source, number).await?;
-            partial.write(layout.position(&packet)?, &packet.data)?;
+            let (position, data) = layout.place(&packet)?;
+            partial.write(position, data)?;
             number += 1;
         }
         Ok(())

@@ -28,7 +28,7 @@ use crate::{
 /// Measured: Bluetooth carried 9,400 bytes a second. The slowest join took 30
 /// seconds with its small transfer, and the slowest large transfer ran at
 /// 15,200 bytes a second. Wi-Fi therefore wins when `n / 9400 > 30 + n / 15200`,
-/// which is from about 740 KB, or three minutes of audio at 32 kbit/s.
+/// which is from about 740 KB, or six minutes of audio at 16 kbit/s.
 pub(crate) const WORTHWHILE_BYTES: u64 = 750_000;
 
 const ON: &str = "*APP#wifi#1#";
@@ -331,8 +331,8 @@ impl GensparkSession {
                         }
                         let layout =
                             layout.get_or_insert_with(|| Layout::new(&packet, partial.total()));
-                        let position = layout.position(&packet)?;
-                        if let Err(error) = partial.write(position, &packet.data) {
+                        let (position, data) = layout.place(&packet)?;
+                        if let Err(error) = partial.write(position, data) {
                             *is_rejected = true;
                             return Err(error);
                         }
