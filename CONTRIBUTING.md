@@ -48,5 +48,6 @@ To set up releases:
 
 1. Install a GitHub App on this repository. Grant it read and write access to **Contents** and **Pull requests**. Leave all other optional permissions disabled.
 2. Create an environment named `release`, limited to the `main` branch. Add the App’s client ID as `CLIENT_ID` and its private key in PEM format as `APP_PRIVATE_KEY` under environment secrets.
-3. crates.io can only trust a workflow for a crate that exists. For the first release, add a token with the `publish-new` and `publish-update` scopes to that environment as `CARGO_REGISTRY_TOKEN`.
-4. After the first release, add this repository, the workflow `release.yml`, and the environment `release` as a trusted publisher of each crate. Then delete the secret and the token.
+3. On crates.io, add a trusted publisher to each crate: this repository, the workflow `release.yml`, and the environment `release`. The `publish` job then gets a short-lived token from crates.io, so the repository stores none.
+
+crates.io can only trust a workflow for a crate that exists. Before you merge the first release pull request that contains a new crate, publish that crate by hand with a token that has the `publish-new` scope. Then add its trusted publisher and revoke the token.
