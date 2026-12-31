@@ -44,10 +44,16 @@ identify the end. An entry without a valid size and valid times is listed with
 *DEV#opusfile#<file>#<packets>#<packet>#<size>#<CRC-32>#
 ```
 
-and the bytes. Packet 0 ends the transfer, and `*APP#filecmd#0#` cancels it.
+and the bytes. Packet 0 ends the transfer.
+
+**Do not send `*APP#filecmd#0#` over Bluetooth.** During a packet it made a real
+recorder drop the link. To cancel, the driver waits for the packet that it asked for,
+and then requests packet 0.
 
 - All packets but the last have the same size. Request packet 1 first to learn it.
   Packets of 24,480 bytes were seen.
+- After a download skipped packets, the last packet has the full size. Only its
+  start belongs to the file. This was measured over Bluetooth.
 - The size differs between Bluetooth and Wi-Fi. A download that continues with the
   other one gets a packet that overlaps with what is there.
 - At a signal strength of -80 dBm the recorder paused for up to 1.6 seconds within
@@ -82,8 +88,12 @@ join. With `n` remaining bytes, Wi-Fi is faster when
 n / 9400 > 30 + n / 15200
 ```
 
-That is true from about 740,000 bytes, or three minutes of audio. The driver uses
+That is true from about 740,000 bytes, or six minutes of audio. The driver uses
 750,000. This is a cautious estimate, because it counts the join twice.
+
+The gain depends on the Bluetooth of the computer or phone. An iPhone copied about
+7,500 bytes a second, and Wi-Fi was much faster for 816,000 bytes. A Mac copied
+38,800 bytes a second, and both took about as long.
 
 **When something fails.**
 

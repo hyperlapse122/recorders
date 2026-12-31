@@ -3,9 +3,48 @@
 What was measured, and with what. The facts in the [protocol](protocol.md) and the
 [recordings guide](recordings.md) come from here.
 
-**The code in this repository has not talked to a recorder yet.** The runs with a
-real recorder and with the manufacturer's firmware used an earlier implementation
-of the same protocol. The driver keeps its messages, limits, and retries.
+## This repository with a real recorder, December 31, 2026
+
+One registered SecondBrain Note, on a Mac with macOS 27.4 and on an iPhone. The Rust
+column is `recorders-desktop`. The Swift columns are the bindings,
+`CoreBluetoothRadio`, and `WiFiHotspot` from `examples/apple`. An empty cell was not
+tested.
+
+| Feature | Rust, macOS | Swift, macOS | Swift, iPhone |
+| --- | --- | --- | --- |
+| Find, connect, authenticate, status | Passed | Passed | Passed |
+| Start, pause, resume, stop | Passed | Passed | Passed |
+| Live audio of 8 seconds, with every packet in the download | Passed, 400 packets | Passed, 401 packets | Passed, 351 packets |
+| List, with exactly the new recording | Passed | Passed | Passed |
+| Cancel a download, then finish it | Passed | Passed | Passed |
+| A second full download, with the same bytes | Passed | Passed | Passed |
+| Delete the new recording, and leave the others in the list | Passed | Passed | Passed |
+| Disconnect, connect again | Passed | Passed | Passed |
+| 816,000 bytes: cancel at 30 percent, continue on a new connection, cancel at 60 percent, finish, and compare with a full download | Passed | Passed | Passed, with Wi-Fi |
+| The same with Wi-Fi: cancel there, continue over Bluetooth, and copy the whole file over Wi-Fi | Passed | | Passed |
+
+- The 816,000 bytes took 21 seconds over Bluetooth on the Mac, which is 38,800 bytes
+  a second. The iPhone got about 7,500 bytes a second in the same place.
+- Over Wi-Fi the whole call took 20 to 34 seconds on the Mac and 37 seconds on the
+  iPhone. The Mac had joined after about 28 seconds and left 5 seconds later. Its
+  adapter was idle before and after.
+- FFmpeg decoded the files completely. Nobody rated the sound. The long file has 408
+  seconds of audio, and the listing says 419. The reason is not known.
+
+The first runs found two faults, which are fixed:
+
+- **`*APP#filecmd#0#` over Bluetooth stops the recorder.** Sent while the recorder
+  transferred a packet, it ended the radio link within a second, twice in two runs.
+  macOS reported a supervision timeout, so the recorder fell silent. It advertised
+  again, and no recording was lost. The driver now waits for the packet and ends the
+  transfer with packet 0. The connection survived this each time.
+- **The last packet can be too long.** After a download skipped packets, the last one
+  had 24,480 bytes instead of 8,160. The bytes of the file came first, as the CRC-32
+  of the file shows. A download in order got the right size. The driver now drops
+  the rest.
+
+The runs below with a real recorder and with the manufacturer's firmware used an
+earlier implementation of the same protocol.
 
 ## Tests of this driver
 
@@ -30,7 +69,7 @@ the firmware.
 An AES block from OpenSSL, checksums of known Ogg files, and a second Ogg reader
 check the codecs.
 
-## Real recorder
+## Real recorder, earlier implementation
 
 All runs below used one recorder, SKU 602 with protocol 24, which already had an
 owner. Nobody registered, unbound, formatted, or reset it, and nobody deleted a
@@ -89,11 +128,11 @@ the radio. The client was the earlier implementation, not this driver. The
 
 ## Not verified
 
-- This driver with a real recorder.
-- `bound`, `delfile`, `format`, `unbound`, and `default` with a real recorder. Only
+- This driver on Android, Linux, and Windows with a real recorder.
+- This driver with the button, a lost link, or a declined network on a real recorder.
+- `bound`, `format`, `unbound`, and `default` with a real recorder. Only
   the simulator has answered them.
 - Recordings in stereo.
 - What the recorder does when a button press is not repeated, and that it does so
   after one second.
-- Speeds with large files. The largest had 258,760 bytes, so the
-  [Wi-Fi threshold](recordings.md#download-over-wi-fi) is an extrapolation.
+- Files of more than 816,000 bytes.
