@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use recorders_core::{
     Advertisement, Context, DeviceDriver, DiscoveredRecorder, Driver, Identity, IfUnregistered,
@@ -8,20 +8,31 @@ use recorders_core::{
 use crate::{
     MODEL, PlaudAccount,
     advertisement::{Advertised, COMPANY},
-    session::{PlaudSession, open_link, refused},
-    wire,
+    session::{PlaudSession, refused},
+    wifi, wire,
 };
-
-const ATTEMPTS: u32 = 3;
-const PAUSE: Duration = Duration::from_secs(2);
 
 /// Creates the driver for the Plaud Note Pro that belongs to `account`.
 #[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn plaud_driver(account: Arc<PlaudAccount>) -> Arc<Driver> {
-    Driver::new(PlaudDriver(account))
+    Driver::new(PlaudDriver {
+        account,
+        port: wifi::PORT,
+    })
 }
 
-struct PlaudDriver(Arc<PlaudAccount>);
+/// [`plaud_driver`] with another port for the recorder's Wi-Fi connection, so
+/// that tests can run next to each other.
+#[cfg(feature = "_testing")]
+pub fn driver_listening_on(account: Arc<PlaudAccount>, port: u16) -> Arc<Driver> {
+    Driver::new(PlaudDriver { account, port })
+}
+
+struct PlaudDriver {
+    account: Arc<PlaudAccount>,
+    /// Where the recorder connects to over Wi-Fi.
+    port: u16,
+}
 
 fn advertised(advertisement: &Advertisement) -> Option<Advertised> {
     let mut sections = advertisement.manufacturer_data.iter();
@@ -51,7 +62,7 @@ impl DeviceDriver for PlaudDriver {
         if_unregistered: IfUnregistered,
         operation: &Operation,
     ) -> Result<Box<dyn Session>> {
-        let account = &self.0;
+        let account = &self.account;
         let serial = &recorder.serial;
         // The first account that connects becomes the owner, so there is no way
         // to connect and leave the recorder without one.
@@ -67,26 +78,9 @@ impl DeviceDriver for PlaudDriver {
             let firmware = advertised(&recorder.advertisement).map_or(0, |found| found.firmware);
             operation.race(account.register(serial, firmware)).await?;
         }
-        let mut attempt = 1;
-        let mut was_rejected = false;
-        let session = loop {
-            let link = open_link(&context, &recorder, operation).await?;
-            let begun =
-                PlaudSession::begin(&context, link, serial, account, &signature, operation).await;
-            // The recorder is silent both when it rejects the account and when
-            // a packet got lost, so a rejection counts from the second time on.
-            match begun {
-                Ok(session) => break session,
-                Err(RecorderError::NoReply | RecorderError::Disconnected { .. })
-                    if attempt < ATTEMPTS => {}
-                Err(RecorderError::Unauthorized) if attempt < ATTEMPTS && !was_rejected => {
-                    was_rejected = true;
-                }
-                Err(error) => return Err(error),
-            }
-            attempt += 1;
-            context.sleep(operation, PAUSE).await?;
-        };
+        let mut session =
+            PlaudSession::connect(&context, &recorder, account, &signature, operation).await?;
+        session.port = self.port;
         account.remember(serial, signature);
         Ok(Box::new(session))
     }

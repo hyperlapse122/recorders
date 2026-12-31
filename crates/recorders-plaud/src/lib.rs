@@ -11,9 +11,11 @@ mod driver;
 mod key_exchange;
 mod live;
 mod ogg;
+mod pdu;
 mod recorder;
 mod session;
 mod transfer;
+mod wifi;
 mod wire;
 
 pub use account::{PlaudAccount, plaud_restore_account, plaud_sign_in};
@@ -42,6 +44,7 @@ pub mod testing {
         account::{Http, Request, Response, restore_with, sign_in_with},
         advertisement::{Advertised, COMPANY},
         audio::{HEADER, LiveDecoder, Seal, Stream, decode},
+        driver::driver_listening_on,
         key_exchange::{Cipher, KEY_WANTED, KEYS, KeyPacket, SIGNATURE, Secrets},
         ogg::{encode, silence},
     };
@@ -49,5 +52,10 @@ pub mod testing {
     /// Commands, replies, and file packets.
     pub mod wire {
         pub use crate::wire::*;
+    }
+
+    /// The messages of a Wi-Fi transfer.
+    pub mod pdu {
+        pub use crate::pdu::*;
     }
 }

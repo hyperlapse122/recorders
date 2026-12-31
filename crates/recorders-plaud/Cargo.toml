@@ -21,7 +21,9 @@ _testing = []
 
 [dependencies]
 aes = "0.9.4"
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc", "zeroize"] }
 async-io.workspace = true
+async-tungstenite = { version = "0.35.0", default-features = false, features = ["handshake"] }
 base64 = "0.23.1"
 cbc = { version = "0.2.1", features = ["alloc"] }
 chacha20 = { version = "0.10.2", features = ["zeroize"] }
@@ -30,6 +32,7 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 event-listener.workspace = true
 futures-channel.workspace = true
 futures-lite.workspace = true
+getrandom.workspace = true
 hmac = "0.13.0"
 recorders-core.workspace = true
 rsa = { version = "0.10.0", features = ["pkcs1v15"] }

@@ -219,7 +219,7 @@ impl PlaudRecorder {
             .command(async |session, _| {
                 Ok((
                     session.account.clone(),
-                    session.serial.clone(),
+                    session.recorder.serial.clone(),
                     session.firmware,
                 ))
             })

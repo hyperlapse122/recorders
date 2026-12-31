@@ -1,5 +1,6 @@
 //! The key packets, which are not encrypted, and the cipher of a session.
 
+use aes_gcm::Aes256Gcm;
 use chacha20poly1305::{
     ChaCha20Poly1305, KeyInit,
     aead::{Aead, Payload},
@@ -105,16 +106,16 @@ impl Secrets {
     }
 
     // The protocol keeps one nonce for the whole session.
-    fn seal(&self, data: &[u8]) -> Result<Vec<u8>> {
-        ChaCha20Poly1305::new_from_slice(&self.0[..32])
+    fn seal<C: Aead + KeyInit>(&self, data: &[u8]) -> Result<Vec<u8>> {
+        C::new_from_slice(&self.0[..32])
             .ok()
             .zip(self.0[32..44].try_into().ok())
             .and_then(|(cipher, nonce)| cipher.encrypt(nonce, self.payload(data)).ok())
             .ok_or_else(|| invalid("the frame cannot be encrypted"))
     }
 
-    fn open(&self, data: &[u8]) -> Option<Vec<u8>> {
-        let cipher = ChaCha20Poly1305::new_from_slice(&self.0[..32]).ok()?;
+    fn open<C: Aead + KeyInit>(&self, data: &[u8]) -> Option<Vec<u8>> {
+        let cipher = C::new_from_slice(&self.0[..32]).ok()?;
         let nonce = self.0[32..44].try_into().ok()?;
         cipher.decrypt(nonce, self.payload(data)).ok()
     }
@@ -135,7 +136,7 @@ impl Secrets {
             .split_first_chunk::<SECRETS>()
             .ok_or(RecorderError::Unauthorized)?;
         let secrets = Self(*secrets);
-        match secrets.open(marker) {
+        match secrets.open::<ChaCha20Poly1305>(marker) {
             Some(marker) if marker == MARKER => Ok(secrets),
             _ => Err(RecorderError::Unauthorized),
         }
@@ -145,13 +146,20 @@ impl Secrets {
     /// public key.
     #[cfg(feature = "_testing")]
     pub fn envelope(&self) -> Result<Vec<u8>> {
-        Ok([self.0.as_slice(), &self.seal(MARKER)?].concat())
+        Ok([self.0.as_slice(), &self.seal::<ChaCha20Poly1305>(MARKER)?].concat())
     }
+}
+
+#[derive(Clone, Copy)]
+enum Transport {
+    Bluetooth,
+    Wifi,
 }
 
 /// Encrypts and decrypts the frames of one session.
 pub struct Cipher {
     secrets: Secrets,
+    transport: Transport,
     sent: u32,
     received: Option<u32>,
 }
@@ -161,8 +169,18 @@ impl Cipher {
     pub fn new(secrets: Secrets) -> Self {
         Self {
             secrets,
+            transport: Transport::Bluetooth,
             sent: 1,
             received: None,
+        }
+    }
+
+    /// Starts a Wi-Fi connection of the same session. It has the same secrets,
+    /// AES-256-GCM instead of ChaCha20-Poly1305, and its own packet numbers.
+    pub fn for_wifi(&self) -> Self {
+        Self {
+            transport: Transport::Wifi,
+            ..Self::new(self.secrets.clone())
         }
     }
 
@@ -172,14 +190,21 @@ impl Cipher {
             .sent
             .checked_add(1)
             .ok_or_else(|| invalid("the session ran out of packet numbers"))?;
-        self.secrets
-            .seal(&[&self.sent.to_le_bytes(), frame].concat())
+        let plain = [&self.sent.to_le_bytes(), frame].concat();
+        match self.transport {
+            Transport::Bluetooth => self.secrets.seal::<ChaCha20Poly1305>(&plain),
+            Transport::Wifi => self.secrets.seal::<Aes256Gcm>(&plain),
+        }
     }
 
     /// Decrypts a frame. Returns `None` for a damaged or repeated packet, and
     /// for a late packet of the key exchange.
     pub fn open(&mut self, packet: &[u8]) -> Option<Vec<u8>> {
-        let mut plain = self.secrets.open(packet).filter(|plain| plain.len() >= 4)?;
+        let plain = match self.transport {
+            Transport::Bluetooth => self.secrets.open::<ChaCha20Poly1305>(packet),
+            Transport::Wifi => self.secrets.open::<Aes256Gcm>(packet),
+        };
+        let mut plain = plain.filter(|plain| plain.len() >= 4)?;
         let number = u32_at(&plain, 0);
         if self.received.is_some_and(|last| number <= last) {
             return None;
