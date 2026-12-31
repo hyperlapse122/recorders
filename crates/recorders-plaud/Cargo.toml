@@ -10,6 +10,8 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme = "README.md"
+# The tests need the unpublished simulator.
+exclude = ["tests"]
 
 [features]
 # Exports the public API through UniFFI. The application crate generates the bindings.

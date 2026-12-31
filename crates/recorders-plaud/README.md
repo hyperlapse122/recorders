@@ -38,6 +38,6 @@ A Note Pro answers only its owner, and encrypts recordings for the owner's key. 
 
 HTTPS uses rustls with `aws-lc-rs`, which contains C code, so a build needs a C compiler for the target. For Android, point `CC_<target>` and `AR_<target>` to the NDK, or build with `cargo-ndk`.
 
-The `uniffi` feature exports the API to Swift and Kotlin. The `testing` feature exposes the wire codecs for simulators. **Semantic versioning does not cover the `testing` feature.**
+The `uniffi` feature exports the API to Swift and Kotlin. The `_testing` feature exposes the wire codecs for simulators. **Semantic versioning does not cover the `_testing` feature.**
 
 This project is not affiliated with Plaud.
