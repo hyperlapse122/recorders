@@ -24,17 +24,6 @@ async fn long(recorder: &Recorder) -> Recording {
     found.unwrap()
 }
 
-/// The start offset of each transfer that the recorder was asked for.
-fn starts(bench: &Bench) -> Vec<u32> {
-    bench.air.with(|recorder, _| {
-        let received = recorder.received().iter();
-        received
-            .filter(|received| received.command == 28)
-            .map(|received| u32::from_le_bytes(received.payload[4..8].try_into().unwrap()))
-            .collect()
-    })
-}
-
 /// Fails the download at one packet, and downloads again.
 async fn after(
     bench: &Bench,
@@ -115,7 +104,7 @@ fn an_interrupted_download_continues() {
             assert!(bench.clock.now() - start < Duration::from_secs(20));
             assert!(expected(&error), "{fault:?}: {error:?}");
             assert!(is_playable(&second.unwrap()), "{fault:?}");
-            assert_eq!(starts(&bench), [0, kept * 208], "{fault:?}");
+            assert_eq!(bench.starts(), [0, kept * 208], "{fault:?}");
         }
     });
 }
@@ -129,7 +118,7 @@ fn a_damaged_download_starts_over() {
             matches!(error, RecorderError::InvalidData { reason } if reason.contains("checksum"))
         );
         assert!(is_playable(&second.unwrap()));
-        assert_eq!(starts(&bench), [0, 0]);
+        assert_eq!(bench.starts(), [0, 0]);
     });
 }
 
@@ -161,7 +150,7 @@ fn a_cancelled_download_stops_the_recorder_and_continues_later() {
         recorder.status().await.unwrap();
         let download = recorder.download(recording, bench.path()).await.unwrap();
         assert!(is_playable(&download));
-        assert_eq!(starts(&bench), [0, 12_480]);
+        assert_eq!(bench.starts(), [0, 12_480]);
         assert_eq!(bench.air.connections(), 1);
     });
 }
@@ -237,9 +226,9 @@ fn a_recording_for_another_key_is_kept_for_the_right_account() {
         recorder.disconnect().await;
         bench.use_account(owner);
         let recorder = bench.connected().await;
-        let transfers = starts(&bench).len();
+        let transfers = bench.starts().len();
         recorder.download(recording, bench.path()).await.unwrap();
-        assert_eq!(starts(&bench).len(), transfers, "no byte was sent again");
+        assert_eq!(bench.starts().len(), transfers, "no byte was sent again");
     });
 }
 

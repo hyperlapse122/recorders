@@ -7,7 +7,9 @@ use plaud_simulator::key_pair;
 use recorders_core::{RecorderError, Result};
 use recorders_plaud::testing::{
     Advertised, Cipher, HEADER, KEYS, KeyPacket, LiveDecoder, Seal, Secrets, Stream, decode,
-    encode, silence,
+    encode,
+    pdu::{self, Pdu},
+    silence,
     wire::{self, Changed, FilePacket, Hello},
 };
 use rsa::PrivateKey;
@@ -75,6 +77,10 @@ fn requests_have_the_known_bytes() {
     assert_eq!(
         wire::fetch(1, 2, 3).to_vec(),
         hex("010000000200000003000000")
+    );
+    assert_eq!(
+        wire::open_wifi(b"abcd1234").to_vec(),
+        hex("006162636431323334")
     );
     let name = format!("eab080{}", "00".repeat(29));
     assert_eq!(wire::set_name("가").to_vec(), hex(&name));
@@ -187,14 +193,15 @@ fn key_packets_can_arrive_in_any_order() {
     assert!(KeyPacket::join(&twice).is_err());
 }
 
+fn secrets() -> Secrets {
+    let mut secrets = [0xa0; 56];
+    secrets[32..44].fill(0xa1);
+    secrets[44..].fill(0xa2);
+    Secrets::new(secrets)
+}
+
 #[test]
 fn a_session_encrypts_the_known_frame() {
-    let secrets = || {
-        let mut secrets = [0xa0; 56];
-        secrets[32..44].fill(0xa1);
-        secrets[44..].fill(0xa2);
-        Secrets::new(secrets)
-    };
     let envelope = secrets().envelope().unwrap();
     assert_eq!(
         envelope[56..],
@@ -212,6 +219,53 @@ fn a_session_encrypts_the_known_frame() {
     assert_eq!(cipher.open(&packet), None, "a repeated packet");
     let next = Cipher::new(secrets()).seal(&frame).unwrap();
     assert_eq!(cipher.open(&next), None, "an old number");
+}
+
+/// The packets come from another implementation of AES-256-GCM.
+#[test]
+fn a_wifi_connection_encrypts_the_known_messages() {
+    let session = Cipher::new(secrets());
+    let mut wifi = session.for_wifi();
+    // The recorder counts from 1, and the driver from 2.
+    let answer =
+        hex("33ef885fbe5f113bdf2d221791672d15626284a479a7bc3b1100edd7450bd4a02b9a657af6ce4f09");
+    let mut damaged = answer.clone();
+    damaged[12] ^= 1;
+    assert_eq!(wifi.open(&damaged), None);
+    let message = Pdu::read(&wifi.open(&answer).unwrap()).unwrap();
+    assert_eq!(message.command, pdu::HANDSHAKE);
+    assert_eq!(message.number("status"), Some(0));
+    assert_eq!(wifi.open(&answer), None, "a repeated packet");
+
+    let alive = Pdu::new(pdu::HEARTBEAT, serde_json::Value::Null);
+    let packet = hex("30ef885fa25f1138dd2d2e17597a0a325f2c550dd13d64e0c5bcafa3");
+    assert_eq!(wifi.seal(&alive.encode().unwrap()).unwrap(), packet);
+    assert_eq!(
+        session.for_wifi().seal(&hex("0800000103000000")).unwrap(),
+        packet
+    );
+}
+
+#[test]
+fn wifi_messages_have_the_known_bytes() {
+    let data = hex(
+        "3a0000020d002f007b2273657373696f6e223a372c226f6666736574223a383632342c226c656e677468223a33\
+         2c226c617374223a317d010203",
+    );
+    let part = Pdu::read(&data).unwrap();
+    assert_eq!((part.command, &*part.data), (pdu::DATA, &[1, 2, 3][..]));
+    let fields = ["session", "offset", "length", "last"].map(|name| part.number(name));
+    assert_eq!(fields, [Some(7), Some(8624), Some(3), Some(1)]);
+    for end in 0..data.len() {
+        assert!(Pdu::read(&data[..end]).is_err());
+    }
+    assert!(Pdu::read(&[&*data, &[0]].concat()).is_err());
+
+    let fields = serde_json::json!({ "end": 9, "scene": 1, "session": 7, "start": 2 });
+    let fetch = Pdu::new(pdu::FETCH, fields).encode().unwrap();
+    let header = hex("310000010c002900");
+    let text = br#"{"end":9,"scene":1,"session":7,"start":2}"#;
+    assert_eq!(fetch, [&*header, text].concat());
 }
 
 #[test]
