@@ -33,7 +33,8 @@ next listing. They changed after the access point was on.
 
 The driver reports `start_time` as `started_at` and the difference to `end_time`
 as `duration`. Both times are whole seconds, so the two fields together still
-identify the end. An entry without a valid size and valid times is listed with
+identify the end. In two long recordings, the duration was about 2.5 percent longer
+than the audio. An entry without a valid size and valid times is listed with
 0 bytes and cannot be copied.
 
 ## Download over Bluetooth

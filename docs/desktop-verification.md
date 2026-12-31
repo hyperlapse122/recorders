@@ -1,12 +1,11 @@
 # Desktop verification
 
-These are the runs with a real recorder, a SecondBrain Note (SKU 602, protocol 24). Except for the first section, they used the same system interfaces and the same Wi-Fi decisions as `recorders-desktop`, but not this version of its code.
+These are the runs with a real recorder, a SecondBrain Note (SKU 602, protocol 24), and in the first two sections also a Plaud Note Pro. Except for these two sections, they used the same system interfaces and the same Wi-Fi decisions as `recorders-desktop`, but not this version of its code.
 
 Not measured with a real recorder:
 
-- the current version of the crate on Linux
 - anything on Windows
-- a recorder other than the Note
+- on Linux, this version with an idle Wi-Fi adapter, a cancelled join, or a process that ends during a Wi-Fi transfer
 - on macOS, a transfer that starts while the Mac is on another Wi-Fi network, and the change to Bluetooth after a failed join
 
 ## This version, macOS
@@ -18,6 +17,18 @@ December 31, 2026, on macOS 27.4 on arm64, as an app bundle with an ad-hoc signa
 | Connect, record, transfer over Bluetooth, disconnect, and connect again | Passed with a [Plaud Note Pro](plaud/verification-results.md) and a [SecondBrain Note](genspark/verification-results.md) |
 | Transfer 816,000 bytes over Wi-Fi, three times | 20 to 34 seconds each, with files identical to the Bluetooth copy. The adapter was idle again afterwards. |
 | Cancel a Wi-Fi transfer at 280,000 bytes | Bluetooth came back, and the transfer continued over it. |
+
+## This version, Linux
+
+December 31, 2026, on x86_64 with BlueZ and NetworkManager. The internet connection was wired, and the Wi-Fi adapter was connected to another network.
+
+| Procedure | Observed |
+| --- | --- |
+| Connect, record, transfer over Bluetooth, disconnect, and connect again | Passed with a [Plaud Note Pro](plaud/verification-results.md) and a [SecondBrain Note](genspark/verification-results.md) |
+| Transfer 816,000 bytes over Wi-Fi, twice | 31 and 20 seconds, with files identical to the Bluetooth copy |
+| Cancel a Wi-Fi transfer at 280,000 bytes | The transfer continued over Bluetooth, on a new connection. |
+| Look at the adapter after each program had ended | It was back on the earlier network. No recovery record and no temporary profile remained, and the default route was the wired one. |
+| End the process during a Bluetooth transfer | The recorder could be found and connected again. |
 
 ## Linux
 

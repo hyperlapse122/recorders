@@ -4,7 +4,7 @@ Rust crates that connect an application to AI voice recorders: find a recorder, 
 
 Start with the [`recorders` crate](crates/recorders/README.md).
 
-> On macOS and iOS, the drivers worked with one Plaud Note Pro ([results](docs/plaud/verification-results.md)) and one SecondBrain Note ([results](docs/genspark/verification-results.md)). Other systems have not been tried with a real recorder yet. Keep a copy of important recordings until you have tried it with yours.
+> On macOS, iOS, Linux, and Android, the drivers worked with one Plaud Note Pro ([results](docs/plaud/verification-results.md)) and one SecondBrain Note ([results](docs/genspark/verification-results.md)). Windows has not been tried with a real recorder yet. Keep a copy of important recordings until you have tried it with yours.
 
 ## Recorders
 

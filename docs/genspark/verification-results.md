@@ -5,31 +5,40 @@ What was measured, and with what. The facts in the [protocol](protocol.md) and t
 
 ## This repository with a real recorder, December 31, 2026
 
-One registered SecondBrain Note, on a Mac with macOS 27.4 and on an iPhone. The Rust
-column is `recorders-desktop`. The Swift columns are the bindings,
-`CoreBluetoothRadio`, and `WiFiHotspot` from `examples/apple`. An empty cell was not
-tested.
+One registered SecondBrain Note, on a Mac with macOS 27.4, an iPhone, a Linux
+computer, and a Samsung phone with Android 17 (API level 37). The Rust columns are
+`recorders-desktop`. The Swift columns are the bindings, `CoreBluetoothRadio`, and
+`WiFiHotspot` from `examples/apple`. The Kotlin column is the bindings,
+`AndroidBluetooth`, and `AndroidHotspot` from `examples/android`. An empty cell was
+not tested.
 
-| Feature | Rust, macOS | Swift, macOS | Swift, iPhone |
-| --- | --- | --- | --- |
-| Find, connect, authenticate, status | Passed | Passed | Passed |
-| Start, pause, resume, stop | Passed | Passed | Passed |
-| Live audio of 8 seconds, with every packet in the download | Passed, 400 packets | Passed, 401 packets | Passed, 351 packets |
-| List, with exactly the new recording | Passed | Passed | Passed |
-| Cancel a download, then finish it | Passed | Passed | Passed |
-| A second full download, with the same bytes | Passed | Passed | Passed |
-| Delete the new recording, and leave the others in the list | Passed | Passed | Passed |
-| Disconnect, connect again | Passed | Passed | Passed |
-| 816,000 bytes: cancel at 30 percent, continue on a new connection, cancel at 60 percent, finish, and compare with a full download | Passed | Passed | Passed, with Wi-Fi |
-| The same with Wi-Fi: cancel there, continue over Bluetooth, and copy the whole file over Wi-Fi | Passed | | Passed |
+| Feature | Rust, macOS | Swift, macOS | Swift, iPhone | Rust, Linux | Kotlin, Android |
+| --- | --- | --- | --- | --- | --- |
+| Find, connect, authenticate, status | Passed | Passed | Passed | Passed | Passed |
+| Start, pause, resume, stop | Passed | Passed | Passed | Passed | Passed |
+| Live audio of 8 seconds, with every packet in the download | Passed, 400 packets | Passed, 401 packets | Passed, 351 packets | Passed, 369 packets | Passed, 403 packets |
+| List, with exactly the new recording | Passed | Passed | Passed | Passed | Passed |
+| Cancel a download, then finish it | Passed | Passed | Passed | Passed | Passed |
+| A second full download, with the same bytes | Passed | Passed | Passed | Passed | Passed |
+| Delete the new recording, and leave the others in the list | Passed | Passed | Passed | Passed | Passed |
+| Disconnect, connect again | Passed | Passed | Passed | Passed | Passed |
+| 816,000 bytes: cancel at 30 percent, continue on a new connection, cancel at 60 percent, finish, and compare with a full download | Passed | Passed | Passed, with Wi-Fi | Passed | Passed |
+| The same with Wi-Fi: cancel there, continue over Bluetooth, and copy the whole file over Wi-Fi | Passed | | Passed | Passed | Passed |
 
 - The 816,000 bytes took 21 seconds over Bluetooth on the Mac, which is 38,800 bytes
-  a second. The iPhone got about 7,500 bytes a second in the same place.
+  a second. The iPhone got about 7,500 bytes a second in the same place. In another
+  place, they took 19 seconds on Android and 113 seconds on Linux, which is 7,200
+  bytes a second. The reason for the slow transfer on Linux was not examined.
 - Over Wi-Fi the whole call took 20 to 34 seconds on the Mac and 37 seconds on the
   iPhone. The Mac had joined after about 28 seconds and left 5 seconds later. Its
-  adapter was idle before and after.
-- FFmpeg decoded the files completely. Nobody rated the sound. The long file has 408
-  seconds of audio, and the listing says 419. The reason is not known.
+  adapter was idle before and after. It took 20 and 31 seconds on Linux, and 15
+  seconds on Android, which had asked for consent at the transfer before.
+- The files of Linux and Android are identical. FFmpeg decoded the files completely.
+  Nobody rated the sound.
+- **The listing says more than the file has.** The long file has 408 seconds of audio,
+  and the listing says 419. A recording of 120 seconds without a pause has 117. Both
+  lack about 2.5 percent, so the difference grows with the length. The reason is not
+  known. A file is complete all the same: its size and CRC-32 match the listing.
 
 The first runs found two faults, which are fixed:
 
@@ -128,7 +137,7 @@ the radio. The client was the earlier implementation, not this driver. The
 
 ## Not verified
 
-- This driver on Android, Linux, and Windows with a real recorder.
+- This driver on Windows with a real recorder.
 - This driver with the button, a lost link, or a declined network on a real recorder.
 - `bound`, `format`, `unbound`, and `default` with a real recorder. Only
   the simulator has answered them.

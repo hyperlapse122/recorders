@@ -4,27 +4,27 @@ This page separates what a recorder did from what only a simulation did. The cod
 
 ## This repository with a physical recorder, December 31, 2026
 
-One registered Note Pro with firmware V67585, on a Mac with macOS 27.4 and on an iPhone. The Rust column is `recorders-desktop`. The Swift columns are the bindings and `CoreBluetoothRadio` from `examples/apple`. Each column is one run of one program.
+One registered Note Pro with firmware V67585, on a Mac with macOS 27.4, an iPhone, a Linux computer, and a Samsung phone with Android 17 (API level 37). The Rust columns are `recorders-desktop`. The Swift columns are the bindings and `CoreBluetoothRadio` from `examples/apple`. The Kotlin column is the bindings and `AndroidBluetooth` from `examples/android`. Each column is one run of one program.
 
-| Feature | Rust, macOS | Swift, macOS | Swift, iPhone |
-| --- | --- | --- | --- |
-| Find, connect, authenticate | Passed | Passed | Passed |
-| Status, settings (read), firmware lookup | Passed | Passed | Passed |
-| Start, pause, resume, stop | Passed | Passed | Passed |
-| Live audio of 7.9 seconds, with the same packets as the start of the download | Passed | Passed | Passed |
-| List, with exactly the new recording | Passed | Passed | Passed |
-| Cancel a download, then finish it | Passed | Passed | Passed |
-| A second full download, with the same bytes | Passed | Passed | Passed |
-| Delete the new recording, and leave the 11 others in the list | Passed | Passed | Passed |
-| Disconnect, connect again | Passed | Passed | Passed |
+| Feature | Rust, macOS | Swift, macOS | Swift, iPhone | Rust, Linux | Kotlin, Android |
+| --- | --- | --- | --- | --- | --- |
+| Find, connect, authenticate | Passed | Passed | Passed | Passed | Passed |
+| Status, settings (read), firmware lookup | Passed | Passed | Passed | Passed | Passed |
+| Start, pause, resume, stop | Passed | Passed | Passed | Passed | Passed |
+| Live audio of 7.9 seconds, on Linux and Android 396 packets, with the same packets as the start of the download | Passed | Passed | Passed | Passed | Passed |
+| List, with exactly the new recording | Passed | Passed | Passed | Passed | Passed |
+| Cancel a download, then finish it | Passed | Passed | Passed | Passed | Passed |
+| A second full download, with the same bytes | Passed | Passed | Passed | Passed | Passed |
+| Delete the new recording, and leave the 11 others in the list | Passed | Passed | Passed | Passed | Passed |
+| Disconnect, connect again | Passed | Passed | Passed | Passed | Passed |
 
 - The recordings had about 30 seconds, and ffmpeg decoded them completely. Nobody rated the sound.
 - A connection took 2 to 5 seconds after the scan.
-- The cancelled downloads in the table had only 208 bytes. A recording of 42 minutes (10.7 MB) was therefore cancelled at 30 percent, continued on a new connection, cancelled at 60 percent, and finished, once with Rust on the Mac and once with Swift on the iPhone. Each part continued from the last byte. Both files equal a full download, which took 149 seconds (72 KB/s) on the Mac, and ffmpeg decoded it without an error.
-- The account signed in on the Mac. The Swift runs restored the saved account.
+- The cancelled downloads in the table had only 208 bytes. A recording of 42 minutes (10.7 MB) was therefore cancelled at 30 percent, continued on a new connection, cancelled at 60 percent, and finished, with Rust on the Mac and on Linux, with Swift on the iPhone, and with Kotlin on Android. Each part continued where the last one had ended. Every file equals a full download, which took 149 seconds (72 KB/s) on the Mac, 164 seconds (65 KB/s) on Linux, and 129 seconds (83 KB/s) on Android. ffmpeg decoded the files of the Mac and of Linux without an error.
+- The account signed in on the Mac and on Linux. The Swift and Kotlin runs restored a saved account.
 - Before the first run, no scan found the recorder, because an Android app was connected to it. It advertised again after its owner had removed that app. See [Discovery](protocol.md#discovery).
 
-Not tested with this code on a physical recorder: Android, Linux, Windows, the button, a lost link, changes of settings or the name, registration, Find My, and the USB disk.
+Not tested with this code on a physical recorder: Windows, the button, a lost link, changes of settings or the name, registration, Find My, and the USB disk.
 
 ## Physical recorder, December 27, 2026
 
