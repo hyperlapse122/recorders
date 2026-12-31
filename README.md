@@ -4,7 +4,7 @@ Rust crates that connect an application to AI voice recorders: find a recorder, 
 
 Start with the [`recorders` crate](crates/recorders/README.md).
 
-> The drivers pass their tests against simulated recorders. This code has not been used with a physical recorder yet. Keep a copy of important recordings until you have tried it with yours.
+> The Plaud driver worked with one Note Pro on macOS and iOS ([results](docs/plaud/verification-results.md)). The Genspark driver has only run against simulated recorders. Keep a copy of important recordings until you have tried it with yours.
 
 ## Recorders
 

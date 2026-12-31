@@ -1,6 +1,30 @@
 # Plaud Note Pro: verification results
 
-This page separates what a recorder did from what only a simulation did. The observations come from three earlier setups that spoke the same protocol. **The code in this repository has not run against a physical recorder yet.** Its tests use the simulator in `testing/plaud-simulator`, and up to the check of the signature the [real firmware on an emulated board](firmware.md#results).
+This page separates what a recorder did from what only a simulation did. The code in this repository ran on December 31, 2026. The older observations come from three earlier setups that spoke the same protocol.
+
+## This repository with a physical recorder, December 31, 2026
+
+One registered Note Pro with firmware V67585, on a Mac with macOS 27.4 and on an iPhone. The Rust column is `recorders-desktop`. The Swift columns are the bindings and `CoreBluetoothRadio` from `examples/apple`. Each column is one run of one program.
+
+| Feature | Rust, macOS | Swift, macOS | Swift, iPhone |
+| --- | --- | --- | --- |
+| Find, connect, authenticate | Passed | Passed | Passed |
+| Status, settings (read), firmware lookup | Passed | Passed | Passed |
+| Start, pause, resume, stop | Passed | Passed | Passed |
+| Live audio of 7.9 seconds, with the same packets as the start of the download | Passed | Passed | Passed |
+| List, with exactly the new recording | Passed | Passed | Passed |
+| Cancel a download, then finish it | Passed | Passed | Passed |
+| A second full download, with the same bytes | Passed | Passed | Passed |
+| Delete the new recording, and leave the 11 others in the list | Passed | Passed | Passed |
+| Disconnect, connect again | Passed | Passed | Passed |
+
+- The recordings had about 30 seconds, and ffmpeg decoded them completely. Nobody rated the sound.
+- A connection took 2 to 5 seconds after the scan.
+- The cancelled downloads had only 208 bytes, so these runs say little about resuming a long one.
+- The account signed in on the Mac. The Swift runs restored the saved account.
+- Before the first run, the recorder was on and nearby but did not send its own advertisement for several minutes. See [Discovery](protocol.md#discovery).
+
+Not tested with this code on a physical recorder: Android, Linux, Windows, the button, a lost link, changes of settings or the name, registration, Find My, and the USB disk.
 
 ## Physical recorder, December 27, 2026
 
@@ -29,7 +53,7 @@ What this run settled:
 - The notify characteristic does not have the read property.
 - One scan missed the recorder until its owner used it. Sleep or another connected phone can be the reason.
 
-Not tested on a physical recorder: writing settings, the name, deletion, registration, Find My, USB disk, live audio, recovery after a lost link or an interrupted download, lost replies, and other firmware.
+Not tested in these earlier runs: writing settings, the name, deletion, registration, Find My, USB disk, live audio, recovery after a lost link or an interrupted download, lost replies, and other firmware.
 
 ## Firmware V67585 on an emulated board, December 30, 2026
 
@@ -46,7 +70,7 @@ The unmodified application of the recorder ran on emulated hardware, with a repl
 
 The application reads the battery every 30 seconds, so an event about it can be late. The board does not reproduce the timing of a radio.
 
-On December 31, 2026 the driver of this repository found this recorder, was refused with a signature that the account service did not make, and got no reply from a halted processor. The session with the owner's account did not run again. See [Results](firmware.md#results).
+On December 31, 2026 the driver of this repository repeated the session with the owner's account, was refused with a signature that the account service did not make, and got no reply from a halted processor. See [Results](firmware.md#results).
 
 ## Account service, December 30, 2026
 

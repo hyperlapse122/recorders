@@ -185,7 +185,7 @@ The driver of this repository, on December 31, 2026, with Renode 1.17.1 on a Mac
 | The button starts and stops three recordings, and the file on the card has the sound | Passed |
 | The application refuses the signature of a stranger, twice in a row, and the driver reports `Disconnected` | Passed |
 | A halted processor gives no answer, and the driver reports `NoReply` | Passed |
-| The session of the owner | **Not run**, because it needs an account |
+| The session of the owner: status, recording, live audio, pause, the button, list, download with the played packets, deletion, name, charger, and a second connection | Passed |
 
 The same board gave these results with an earlier client, on December 30, 2026. They describe the firmware and the board, not this driver:
 
