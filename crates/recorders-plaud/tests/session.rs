@@ -482,9 +482,18 @@ fn a_change_that_the_recorder_ignores_is_an_error() {
 
 #[test]
 fn resetting_find_my_restarts_the_recorder() {
+    use recorders_core::MaintenanceSupport::{RequiresIdle, Unsupported};
+
     block_on(async {
         let bench = Bench::new(options()).await;
         let (recorder, plaud) = bench.plaud().await;
+        let caps = plaud.maintenance_capabilities();
+        assert_eq!(caps.unbind_ownership, Unsupported);
+        assert_eq!(caps.format_storage, Unsupported);
+        assert_eq!(caps.factory_reset, Unsupported);
+        assert_eq!(caps.reset_find_my, RequiresIdle);
+        assert_eq!(caps.grant_access, Unsupported);
+        assert_eq!(caps.revoke_access, Unsupported);
         plaud.start_find_my().await.unwrap();
         plaud.reset_find_my().await.unwrap();
         let error = recorder.status().await.unwrap_err();

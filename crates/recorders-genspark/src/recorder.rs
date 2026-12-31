@@ -3,7 +3,10 @@ use std::{
     time::Duration,
 };
 
-use recorders_core::{Load, Operation, Phase, Recorder, RecorderError, Result};
+use recorders_core::{
+    Load, MaintenanceCapabilities, MaintenanceSupport, Operation, Phase, Recorder, RecorderError,
+    Result,
+};
 
 use crate::{
     live::{GensparkAudio, Live},
@@ -55,6 +58,29 @@ pub struct GensparkRecorder {
 
 #[cfg_attr(feature = "uniffi", uniffi::export)]
 impl GensparkRecorder {
+    /// Reports the maintenance operations supported by the connected recorder.
+    /// Unbinding and factory reset are available on SKU 602 with protocol 24.
+    pub async fn maintenance_capabilities(&self) -> Result<MaintenanceCapabilities> {
+        use MaintenanceSupport::{RequiresIdle, RequiresRegisteredIdleAndEmpty, Unsupported};
+
+        self.command(async |session, _| {
+            let reset = if session.recorder.can_be_reset() {
+                RequiresRegisteredIdleAndEmpty
+            } else {
+                Unsupported
+            };
+            Ok(MaintenanceCapabilities {
+                unbind_ownership: reset,
+                format_storage: RequiresIdle,
+                factory_reset: reset,
+                reset_find_my: Unsupported,
+                grant_access: Unsupported,
+                revoke_access: Unsupported,
+            })
+        })
+        .await
+    }
+
     /// The owner id from the driver's credentials.
     ///
     /// The recorder does not know its owner's name, and shows its recordings to

@@ -10,7 +10,7 @@ use std::{
 use common::{Bench, event, opus_packets_of};
 use futures_lite::future::block_on;
 use genspark_simulator::{Action, Options, Pause, Stored, tone};
-use recorders_core::{CancelToken, Event, Phase, RecorderError};
+use recorders_core::{CancelToken, Event, MaintenanceSupport, Phase, RecorderError};
 use recorders_genspark::genspark_recorder;
 
 /// Four Bluetooth packets: 4,000 bytes, or two seconds.
@@ -467,14 +467,22 @@ fn a_name_that_no_command_can_carry_is_not_deleted() {
 
 #[test]
 fn formatting_deletes_everything_once() {
+    use MaintenanceSupport::{RequiresIdle, Unsupported};
+
     let bench = Bench::new(options());
     block_on(async {
         let (recorder, special) = bench.ready().await;
+        let caps = special.maintenance_capabilities().await.unwrap();
+        assert_eq!(caps.format_storage, RequiresIdle);
+        assert_eq!(caps.reset_find_my, Unsupported);
+        assert_eq!(caps.grant_access, Unsupported);
+        assert_eq!(caps.revoke_access, Unsupported);
         recorder.start().await.unwrap();
         assert_eq!(
             special.format_storage_and_delete_all_recordings().await,
             Err(RecorderError::Busy)
         );
+        assert!(bench.note.commands("format").is_empty());
         recorder.stop().await.unwrap();
         special
             .format_storage_and_delete_all_recordings()
@@ -516,9 +524,24 @@ fn a_destructive_command_is_never_repeated() {
 
 #[test]
 fn unbinding_and_resetting_need_an_empty_recorder_and_end_the_connection() {
+    use MaintenanceSupport::RequiresRegisteredIdleAndEmpty;
+
     let bench = Bench::new(options());
     block_on(async {
         let (recorder, special) = bench.ready().await;
+        let caps = special.maintenance_capabilities().await.unwrap();
+        assert_eq!(caps.unbind_ownership, RequiresRegisteredIdleAndEmpty);
+        assert_eq!(caps.factory_reset, RequiresRegisteredIdleAndEmpty);
+        recorder.start().await.unwrap();
+        assert_eq!(
+            special.unbind_from_its_owner().await,
+            Err(RecorderError::Busy)
+        );
+        assert_eq!(
+            special.erase_everything_and_factory_reset().await,
+            Err(RecorderError::Busy)
+        );
+        recorder.stop().await.unwrap();
         for result in [
             special.unbind_from_its_owner().await,
             special.erase_everything_and_factory_reset().await,
@@ -528,6 +551,8 @@ fn unbinding_and_resetting_need_an_empty_recorder_and_end_the_connection() {
                 "{result:?}"
             );
         }
+        assert!(bench.note.commands("unbound").is_empty());
+        assert!(bench.note.commands("default").is_empty());
         bench.note.note(|note| note.files_mut().clear());
         special.unbind_from_its_owner().await.unwrap();
         assert!(!bench.note.note(|note| note.is_registered()));
@@ -544,6 +569,7 @@ fn unbinding_and_resetting_need_an_empty_recorder_and_end_the_connection() {
             special.erase_everything_and_factory_reset().await,
             Err(RecorderError::NotRegistered)
         );
+        assert!(bench.note.commands("default").is_empty());
         recorder.disconnect().await;
         let policy = recorders_core::IfUnregistered::Register;
         let recorder = bench.connect(policy).await.unwrap();
@@ -551,4 +577,32 @@ fn unbinding_and_resetting_need_an_empty_recorder_and_end_the_connection() {
         special.erase_everything_and_factory_reset().await.unwrap();
         assert!(!bench.note.note(|note| note.is_registered()));
     });
+}
+
+#[test]
+fn unbinding_and_factory_reset_are_only_supported_on_sku_602_with_protocol_24() {
+    use MaintenanceSupport::{RequiresIdle, Unsupported};
+
+    for (sku, protocol) in [(*b"601", 24), (*b"602", 23), (*b"602", 25)] {
+        let bench = Bench::new(Options {
+            sku,
+            protocol,
+            ..Options::default()
+        });
+        block_on(async {
+            let (_, special) = bench.ready().await;
+            let caps = special.maintenance_capabilities().await.unwrap();
+            assert_eq!(caps.unbind_ownership, Unsupported);
+            assert_eq!(caps.factory_reset, Unsupported);
+            assert_eq!(caps.format_storage, RequiresIdle);
+            for result in [
+                special.unbind_from_its_owner().await,
+                special.erase_everything_and_factory_reset().await,
+            ] {
+                assert!(matches!(result, Err(RecorderError::Unsupported { .. })));
+            }
+            assert!(bench.note.commands("unbound").is_empty());
+            assert!(bench.note.commands("default").is_empty());
+        });
+    }
 }

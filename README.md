@@ -13,7 +13,7 @@ Start with the [`recorders` crate](crates/recorders/README.md).
 | Plaud Note Pro | [`recorders-plaud`](crates/recorders-plaud) | [account](docs/plaud/account.md), [protocol](docs/plaud/protocol.md), [recordings](docs/plaud/recordings.md), [what was verified](docs/plaud/verification-results.md) |
 | Genspark SecondBrain Note | [`recorders-genspark`](crates/recorders-genspark) | [protocol](docs/genspark/protocol.md), [recordings](docs/genspark/recordings.md), [what was verified](docs/genspark/verification-results.md) |
 
-You need your own credentials for both. This project contains none.
+You need your own credentials for both. This project contains none. See [recorder maintenance](docs/maintenance.md) for supported operations and their requirements.
 
 ## What is here
 

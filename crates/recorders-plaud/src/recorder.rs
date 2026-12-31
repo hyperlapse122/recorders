@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use recorders_core::{Load, Operation, Recorder, RecorderError, Result};
+use recorders_core::{
+    Load, MaintenanceCapabilities, MaintenanceSupport, Operation, Recorder, RecorderError, Result,
+};
 
 use crate::{
     PlaudLiveAudio,
@@ -80,6 +82,20 @@ impl PlaudRecorder {
 
 #[cfg_attr(feature = "uniffi", uniffi::export)]
 impl PlaudRecorder {
+    /// Reports the maintenance operations exposed by the Plaud driver.
+    pub fn maintenance_capabilities(&self) -> MaintenanceCapabilities {
+        use MaintenanceSupport::{RequiresIdle, Unsupported};
+
+        MaintenanceCapabilities {
+            unbind_ownership: Unsupported,
+            format_storage: Unsupported,
+            factory_reset: Unsupported,
+            reset_find_my: RequiresIdle,
+            grant_access: Unsupported,
+            revoke_access: Unsupported,
+        }
+    }
+
     /// Changes the name that it shows: 1 to 31 bytes of UTF-8. Fails with
     /// `Busy` while a recording is active.
     pub async fn set_name(&self, name: String) -> Result<()> {

@@ -10,6 +10,18 @@ use sha2::{Digest, Sha256};
 
 use crate::{Context, Event, Operation, Partial, RecorderError, Recording, Result, Session};
 
+/// A local SHA-256 digest of the complete source file transferred from a recorder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct SourceDigest {
+    /// The serial number or hardware address of the source recorder.
+    pub recorder_serial: String,
+    /// The identity and source byte count from the recorder's listing.
+    pub recording: Recording,
+    /// The SHA-256 digest in lowercase hexadecimal.
+    pub sha256_hex: String,
+}
+
 /// Proof that a checked copy of one recording is on disk.
 ///
 /// Only [`Recorder::download`](crate::Recorder::download) creates one, and
@@ -23,6 +35,7 @@ pub struct VerifiedCopy {
     serial: String,
     path: String,
     digest: [u8; 32],
+    source_sha256: Option<String>,
 }
 
 #[cfg_attr(feature = "uniffi", uniffi::export)]
@@ -36,18 +49,37 @@ impl VerifiedCopy {
     pub fn path(&self) -> String {
         self.path.clone()
     }
+
+    /// The digest computed locally over the complete transfer, including bytes
+    /// kept from earlier attempts, before the driver decrypts or converts it.
+    ///
+    /// For an encrypted Plaud recording this covers the 512-byte header and
+    /// the encrypted payload. For a plain Ogg recording it covers the original
+    /// stream before conversion. Earlier cached downloads may have no source
+    /// digest.
+    pub fn source_digest(&self) -> Option<SourceDigest> {
+        self.source_sha256.as_ref().map(|sha256_hex| SourceDigest {
+            recorder_serial: self.serial.clone(),
+            recording: self.recording.clone(),
+            sha256_hex: sha256_hex.clone(),
+        })
+    }
 }
 
 impl VerifiedCopy {
-    fn new(recording: Recording, serial: &str, path: &Path, digest: [u8; 32]) -> Result<Self> {
-        let path = path.to_str().ok_or_else(|| RecorderError::InvalidInput {
-            reason: "the path is not UTF-8".into(),
-        })?;
+    fn new(recording: Recording, serial: &str, copy: FinishedCopy) -> Result<Self> {
+        let path = copy
+            .path
+            .to_str()
+            .ok_or_else(|| RecorderError::InvalidInput {
+                reason: "the path is not UTF-8".into(),
+            })?;
         Ok(Self {
             path: path.to_owned(),
             recording,
             serial: serial.to_owned(),
-            digest,
+            digest: copy.digest,
+            source_sha256: copy.source_sha256,
         })
     }
 
@@ -131,14 +163,19 @@ fn remove(path: &Path) -> Result<()> {
 /// The names of the files that belong to one recording.
 ///
 /// A partial file is `<id>-<identity>.partial`. A finished one is
-/// `<id>-<identity>-<content>.<extension>`, where `identity` is a hash of the
-/// recorder and every field of the recording, and `content` is a hash of the
-/// file together with `identity`. A later process can therefore check the file
-/// without a second one next to it, also when files were renamed.
+/// `<id>-<identity>-<source>-<content>.<extension>`, where `identity` binds
+/// the recorder and the listing, and `content` binds that identity, the
+/// finished file and the source digest. Earlier copies omit `<source>`.
 struct Files {
     directory: PathBuf,
     identity: String,
     stem: String,
+}
+
+struct FinishedCopy {
+    path: PathBuf,
+    digest: [u8; 32],
+    source_sha256: Option<String>,
 }
 
 impl Files {
@@ -174,10 +211,11 @@ impl Files {
         })
     }
 
-    fn content(&self, digest: &[u8; 32]) -> String {
+    fn content(&self, digest: &[u8; 32], source_sha256: Option<&str>) -> String {
         let hash = Sha256::new()
             .chain_update(digest)
             .chain_update(&self.identity)
+            .chain_update(source_sha256.unwrap_or_default())
             .finalize();
         hex(&hash[..8])
     }
@@ -186,29 +224,59 @@ impl Files {
         self.directory.join(format!("{}.{extension}", self.stem))
     }
 
-    fn finished(&self, digest: &[u8; 32], extension: &str) -> PathBuf {
-        let content = self.content(digest);
-        self.directory
-            .join(format!("{}-{content}.{extension}", self.stem))
+    fn finished(&self, digest: &[u8; 32], source_sha256: &str, extension: &str) -> PathBuf {
+        let content = self.content(digest, Some(source_sha256));
+        self.directory.join(format!(
+            "{}-{source_sha256}-{content}.{extension}",
+            self.stem
+        ))
     }
 
     /// Finds an intact finished file of an earlier download.
-    fn existing(&self, operation: &Operation) -> Result<Option<(PathBuf, [u8; 32])>> {
+    fn existing(&self, operation: &Operation) -> Result<Option<FinishedCopy>> {
+        let mut legacy = None;
         for entry in fs::read_dir(&self.directory).map_err(storage)? {
-            let path = entry.map_err(storage)?.path();
-            let content = path
+            let entry = entry.map_err(storage)?;
+            let path = entry.path();
+            let Some(suffix) = path
                 .file_stem()
                 .and_then(|name| name.to_str())
-                .and_then(|name| name.strip_prefix(&self.stem)?.strip_prefix('-'));
-            let Some(content) = content else { continue };
-            if let Some(digest) = digest(&path, operation)?
-                && self.content(&digest) == content
-            {
-                return Ok(Some((path, digest)));
+                .and_then(|name| name.strip_prefix(&self.stem)?.strip_prefix('-'))
+            else {
+                continue;
+            };
+            let (source_sha256, content) = match suffix.split_once('-') {
+                Some((source, content)) if is_hex(source, 64) => (Some(source), content),
+                Some(_) => continue,
+                None => (None, suffix),
+            };
+            if !is_hex(content, 16) || !entry.file_type().map_err(storage)?.is_file() {
+                continue;
+            }
+            let Some(digest) = digest(&path, operation)? else {
+                continue;
+            };
+            if self.content(&digest, source_sha256) == content {
+                let copy = FinishedCopy {
+                    source_sha256: source_sha256.map(str::to_owned),
+                    path,
+                    digest,
+                };
+                if copy.source_sha256.is_some() {
+                    return Ok(Some(copy));
+                }
+                legacy = Some(copy);
             }
         }
-        Ok(None)
+        Ok(legacy)
     }
+}
+
+fn is_hex(value: &str, length: usize) -> bool {
+    value.len() == length
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// Lists the recordings with rounded times.
@@ -236,8 +304,8 @@ pub(crate) async fn download(
     if !listed.contains(&recording) {
         return Err(RecorderError::RecordingChanged);
     }
-    if let Some((path, digest)) = files.existing(operation)? {
-        return VerifiedCopy::new(recording, serial, &path, digest);
+    if let Some(copy) = files.existing(operation)? {
+        return VerifiedCopy::new(recording, serial, copy);
     }
 
     let partial_path = files.temporary("partial");
@@ -260,15 +328,14 @@ pub(crate) async fn download(
     }
 
     let output = files.temporary("unverified");
-    let finished = check(&partial_path, &recording, operation)
-        .and_then(|()| session.finish(&recording, &partial_path, &output))
-        .and_then(|extension| {
-            let digest = digest(&output, operation)?.ok_or_else(|| RecorderError::Storage {
-                reason: "the finished file is gone".into(),
-            })?;
-            Ok((digest, extension))
-        });
-    let (digest, extension) = match finished {
+    let finished = source_digest(&partial_path, &recording, operation).and_then(|source| {
+        let extension = session.finish(&recording, &partial_path, &output)?;
+        let digest = digest(&output, operation)?.ok_or_else(|| RecorderError::Storage {
+            reason: "the finished file is gone".into(),
+        })?;
+        Ok((digest, source, extension))
+    });
+    let (digest, source_sha256, extension) = match finished {
         Ok(finished) => finished,
         Err(error) => {
             if matches!(error, RecorderError::InvalidData { .. }) {
@@ -279,7 +346,7 @@ pub(crate) async fn download(
             return Err(error);
         }
     };
-    let path = files.finished(&digest, extension);
+    let path = files.finished(&digest, &source_sha256, extension);
     File::options()
         .write(true)
         .open(&output)
@@ -291,23 +358,40 @@ pub(crate) async fn download(
         .and_then(|directory| directory.sync_all())
         .map_err(storage)?;
     remove(&partial_path)?;
-    VerifiedCopy::new(recording, serial, &path, digest)
+    VerifiedCopy::new(
+        recording,
+        serial,
+        FinishedCopy {
+            path,
+            digest,
+            source_sha256: Some(source_sha256),
+        },
+    )
 }
 
-fn check(path: &Path, recording: &Recording, operation: &Operation) -> Result<()> {
-    let Some(expected) = recording.crc32 else {
-        return Ok(());
-    };
-    let mut hash = crc32fast::Hasher::new();
+fn source_digest(path: &Path, recording: &Recording, operation: &Operation) -> Result<String> {
+    let mut checksum = recording.crc32.map(|_| crc32fast::Hasher::new());
+    let mut hash = Sha256::new();
+    let mut bytes = 0_u64;
     let mut file = File::open(path).map_err(storage)?;
-    read(&mut file, operation, |data| hash.update(data))?;
-    if hash.finalize() == expected {
-        Ok(())
-    } else {
-        Err(RecorderError::InvalidData {
-            reason: "the CRC-32 of the recording is wrong".into(),
-        })
+    read(&mut file, operation, |data| {
+        bytes += data.len() as u64;
+        hash.update(data);
+        if let Some(checksum) = &mut checksum {
+            checksum.update(data);
+        }
+    })?;
+    if bytes != recording.bytes {
+        return Err(RecorderError::InvalidData {
+            reason: "the source file size differs from the recording list".into(),
+        });
     }
+    if checksum.map(crc32fast::Hasher::finalize) != recording.crc32 {
+        return Err(RecorderError::InvalidData {
+            reason: "the CRC-32 of the recording is wrong".into(),
+        });
+    }
+    Ok(hex(&hash.finalize()))
 }
 
 /// A deletion that was sent. Reports it as unconfirmed unless something better
