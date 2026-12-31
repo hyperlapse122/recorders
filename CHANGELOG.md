@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/hyperlapse122/recorders/compare/v0.1.0...v0.1.1) - 2026-12-31
+
+### Added
+
+- *(plaud)* copy recordings over the recorder's Wi-Fi ([#16](https://github.com/hyperlapse122/recorders/pull/16))
+- add Rust crates for AI voice recorders ([#1](https://github.com/hyperlapse122/recorders/pull/1))
+
 ## [0.1.0](https://github.com/hyperlapse122/recorders/releases/tag/v0.1.0) - 2026-12-31
 
 ### Added
