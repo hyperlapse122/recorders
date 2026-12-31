@@ -40,8 +40,6 @@ pub enum WifiFault {
     Delay(Duration),
     /// The connection breaks.
     Disconnect,
-    /// The access point turns itself off.
-    TurnOff,
     /// Somebody presses the button. The transfer goes on.
     PressButton,
     /// The Bluetooth link breaks. The transfer goes on.
@@ -304,10 +302,6 @@ impl NotePro {
             }
             Some(WifiFault::Disconnect) => {
                 self.access_point.as_mut()?.connection = None;
-                return None;
-            }
-            Some(WifiFault::TurnOff) => {
-                self.turn_wifi_off(now);
                 return None;
             }
         }

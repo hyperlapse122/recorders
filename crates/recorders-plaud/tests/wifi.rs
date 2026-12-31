@@ -166,14 +166,32 @@ async fn continues_over_bluetooth(fault: WifiFault) {
 #[test]
 fn a_broken_transfer_continues_over_bluetooth_from_the_last_byte() {
     block_on(async {
-        for fault in [
-            WifiFault::Disconnect,
-            WifiFault::Damage,
-            WifiFault::Lose,
-            WifiFault::TurnOff,
-        ] {
+        for fault in [WifiFault::Disconnect, WifiFault::Damage, WifiFault::Lose] {
             continues_over_bluetooth(fault).await;
         }
+    });
+}
+
+#[test]
+fn bluetooth_continues_when_the_access_point_turns_off() {
+    block_on(async {
+        let bench = bench().await;
+        let recorder = bench.connected().await;
+        let recording = listed(&recorder).await;
+        let kept = PARTS - 20;
+        // Closing the access point can discard data still in the TCP buffers.
+        // Stop sending and wait for the last part to reach the file first.
+        fail(&bench, kept, WifiFault::Stall);
+        let turn_off = async {
+            progress(&recorder, kept).await;
+            assert!(bench.air.with(|device, now| device.turn_wifi_off(now)));
+        };
+        let download = recorder.download(recording, bench.path());
+        let (download, ()) = zip(download, turn_off).await;
+        assert_playable(&download.unwrap());
+        assert_eq!(bench.starts(), [(kept * PART) as u32]);
+        assert_eq!(ranges(&bench).len(), 1);
+        assert_restored(&bench);
     });
 }
 
