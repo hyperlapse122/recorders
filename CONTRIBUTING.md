@@ -13,6 +13,17 @@ No recorder is needed: the tests run the drivers against simulated ones. `testin
 
 Write the pull request title as a [Conventional Commit](https://www.conventionalcommits.org), such as `fix(plaud): resume after a lost chunk`. It becomes the commit message, and the changelog and the next version come from it.
 
+## Cache local builds with sccache (optional)
+
+If you have `sccache` installed, run these commands before the checks above. They disable incremental compilation for the current shell so `sccache` can cache Rust builds.
+
+```sh
+export RUSTC_WRAPPER=sccache
+export CARGO_INCREMENTAL=0
+```
+
+After the checks, run `sccache --show-stats` to see cache hits and misses.
+
 ## Keep it public
 
 Do not add manufacturer firmware, application packages, keys, serial numbers, account data, or recordings of people. `scripts/check-public.py` looks for them in every pull request.
