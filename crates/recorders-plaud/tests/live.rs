@@ -19,11 +19,11 @@ async fn recording() -> (Bench, Arc<Recorder>, Arc<PlaudRecorder>) {
     (bench, recorder, plaud)
 }
 
-/// One second of audio is one page, and one piece.
-async fn take(live: &PlaudLiveAudio, seconds: usize) {
-    for second in 0..seconds {
+/// One page of 18 packets is one piece, so a second has almost three.
+async fn take(live: &PlaudLiveAudio, pieces: usize) {
+    for index in 0..pieces {
         let piece = live.next().await.unwrap();
-        assert!(piece.unwrap() == silence(50), "second {second}");
+        assert!(piece.unwrap() == silence(18), "piece {index}");
     }
 }
 
@@ -161,7 +161,7 @@ fn unread_live_audio_has_a_limit() {
         while bench.count(29) == 0 {
             recorder.status().await.unwrap();
         }
-        take(&live, 600).await;
+        take(&live, 1_700).await;
         let error = loop {
             if let Err(error) = live.next().await {
                 break error;

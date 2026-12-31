@@ -383,6 +383,8 @@ fn the_owner_controls_the_application() {
             .expect("sound in time");
         assert!(heard.expect("live audio").unwrap().starts_with(b"OggS"));
         live.stop().await.expect("stop the live audio");
+        // The checks below need the first 100 packets, which are two seconds of sound.
+        pass(&board, 3).await;
         let paused = recorder.pause().await.expect("pause");
         assert!(matches!(paused, Phase::Paused { .. }));
         assert!(is_recording(&recorder.resume().await.expect("resume")));

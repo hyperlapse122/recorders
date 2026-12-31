@@ -11,7 +11,8 @@ const FIRST: u8 = 2;
 const LAST: u8 = 4;
 /// What fits on one page. The longest packet that Opus allows is shorter.
 const MAX_PACKET: usize = 65_024;
-const PACKETS_PER_PAGE: usize = 50;
+/// As in the files of a Note Pro.
+const PACKETS_PER_PAGE: usize = 18;
 /// 20 ms on the 48 kHz clock of Opus.
 const PACKET_SAMPLES: u64 = 960;
 

@@ -6,7 +6,8 @@ use recorders_plaud::testing::{HEADER, Seal, silence};
 use rsa::PublicKey;
 
 const PACKET: Duration = Duration::from_millis(20);
-const PACKETS_PER_PAGE: usize = 50;
+/// As in the files of a Note Pro.
+const PACKETS_PER_PAGE: usize = 18;
 
 fn seal(account: &str, key: &PublicKey) -> Option<Seal> {
     Seal::new(account, key, crate::random(), crate::random(), (0, 0)).ok()

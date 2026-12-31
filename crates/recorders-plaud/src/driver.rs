@@ -41,7 +41,7 @@ impl DeviceDriver for PlaudDriver {
     }
 
     fn advertised_services(&self) -> Vec<String> {
-        vec![wire::SERVICE.into()]
+        vec![wire::ADVERTISED_SERVICE.into()]
     }
 
     async fn connect(

@@ -6,7 +6,7 @@ All integers are little-endian. `u24` is an integer of 3 bytes. A recording id i
 
 ## Discovery
 
-The recorder advertises the service `1910` and manufacturer data for the company id `0x005D`. After the company id follow 23 bytes:
+The recorder advertises the service `504C` and manufacturer data for the company id `0x005D`. After the company id follow 23 bytes:
 
 | Offset | Type | Meaning |
 | --- | --- | --- |
@@ -25,7 +25,11 @@ The recorder advertises the service `1910` and manufacturer data for the company
 
 When byte 21 is not 1, the driver connects only with `IfUnregistered::Register`, because the first account that connects becomes the owner. No recorder was seen that advertises this.
 
+The service `1910` of the connection is not in the advertisement, so a scan that filters by it finds nothing.
+
 The recorder stops advertising while a phone is connected. A sleeping recorder can be missing from a scan until somebody uses it.
+
+With Find My paired, the recorder also sends the advertisements of Find My, from another address. macOS shows them as a second peripheral with the name `Plaud Note Pro` and the company id `0x004C`. For minutes they were the only ones, although the recorder was on and nearby. The cause is unknown.
 
 Builds from 65536 on are packed versions: 67585 is 1 × 65536 + 8 × 256 + 1, which Plaud's app shows as V1.8.1.
 

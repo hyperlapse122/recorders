@@ -11,6 +11,8 @@ use crate::invalid;
 pub const PROTOCOL: u16 = 20;
 /// The GATT service, which a Note Pro also advertises.
 pub const SERVICE: &str = "00001910-0000-1000-8000-00805f9b34fb";
+/// The service in the advertisement, which is not the one of the connection.
+pub const ADVERTISED_SERVICE: &str = "0000504c-0000-1000-8000-00805f9b34fb";
 /// Notifications from the recorder. It cannot be read directly.
 pub const NOTIFY: &str = "00002bb0-0000-1000-8000-00805f9b34fb";
 /// Packets to the recorder, written with a response.

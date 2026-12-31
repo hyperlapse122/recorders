@@ -36,4 +36,4 @@ The file can have a second logical stream without audio. Some Android decoders f
 
 ## Live audio
 
-A growing recording has the same layout. The driver decrypts it in order, checks each page, and returns the packets of each page as an Ogg Opus file of its own, about one second long. A gap or a damaged page ends the live audio with an error and leaves the recording alone. Download the recording afterwards to get the complete file.
+A growing recording has the same layout. The driver decrypts it in order, checks each page, and returns the packets of each page as an Ogg Opus file of its own. On a Note Pro each has 18 packets, or 0.36 seconds. Do not join the files byte by byte: many players stop after the first one. A gap or a damaged page ends the live audio with an error and leaves the recording alone. Download the recording afterwards to get the complete file.

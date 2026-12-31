@@ -14,8 +14,8 @@ use crate::{
     wire::FilePacket,
 };
 
-/// About ten minutes of audio.
-const MAX_WAITING: usize = 600;
+/// About ten minutes of audio, in pieces of 0.36 seconds.
+const MAX_WAITING: usize = 1_700;
 
 #[derive(Default)]
 struct Queue {
@@ -184,7 +184,7 @@ impl PlaudLiveAudio {
 
 #[cfg_attr(feature = "uniffi", uniffi::export)]
 impl PlaudLiveAudio {
-    /// Waits for the next piece, about one second of audio as a complete Ogg
+    /// Waits for the next piece, 0.36 seconds of audio as a complete Ogg
     /// Opus file. Returns `None` when the audio ended.
     ///
     /// The driver keeps about ten minutes that nobody read, and then ends the

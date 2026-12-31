@@ -378,7 +378,7 @@ fn live_audio_comes_in_playable_pieces_whatever_the_packet_size() {
             for (index, data) in input.chunks(size).enumerate() {
                 pieces.extend(decoder.push((index * size) as u32, data).unwrap());
             }
-            assert_eq!(pieces.len(), 3, "one for each page with audio");
+            assert_eq!(pieces.len(), 7, "one for each page with audio");
             assert_eq!(packets(&pieces), audio);
             for piece in pieces {
                 assert_eq!(decode(piece.clone(), &owner()).unwrap(), piece);
