@@ -1,0 +1,45 @@
+name: Mirror to GitLab
+
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  release:
+    types: [published, edited]
+  # Release uses GITHUB_TOKEN, so its tag and release events do not start workflows.
+  workflow_run:
+    workflows: [Release]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitlab
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: >-
+      github.repository == 'hyperlapse122/recorders' &&
+      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Mirror refs and published releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIRROR_REPOSITORY_URL: ${{ secrets.MIRROR_REPOSITORY_URL }}
+          MIRROR_USERNAME: ${{ secrets.MIRROR_USERNAME }}
+          MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+        run: python3 scripts/mirror-gitlab.py
