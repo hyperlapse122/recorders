@@ -20,9 +20,9 @@ One registered Note Pro with firmware V67585, on a Mac with macOS 27.4 and on an
 
 - The recordings had about 30 seconds, and ffmpeg decoded them completely. Nobody rated the sound.
 - A connection took 2 to 5 seconds after the scan.
-- The cancelled downloads had only 208 bytes, so these runs say little about resuming a long one.
+- The cancelled downloads in the table had only 208 bytes. A recording of 42 minutes (10.7 MB) was therefore cancelled at 30 percent, continued on a new connection, cancelled at 60 percent, and finished, once with Rust on the Mac and once with Swift on the iPhone. Each part continued from the last byte. Both files equal a full download, which took 149 seconds (72 KB/s) on the Mac, and ffmpeg decoded it without an error.
 - The account signed in on the Mac. The Swift runs restored the saved account.
-- Before the first run, the recorder was on and nearby but did not send its own advertisement for several minutes. See [Discovery](protocol.md#discovery).
+- Before the first run, no scan found the recorder, because an Android app was connected to it. It advertised again after its owner had removed that app. See [Discovery](protocol.md#discovery).
 
 Not tested with this code on a physical recorder: Android, Linux, Windows, the button, a lost link, changes of settings or the name, registration, Find My, and the USB disk.
 
