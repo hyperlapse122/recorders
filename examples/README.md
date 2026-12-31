@@ -88,6 +88,11 @@ xcodebuild -project Example.xcodeproj -scheme Example \
    | Wi-Fi | the same | `NSLocalNetworkUsageDescription`, and the entitlement in `Hotspot.entitlements` |
    | Release build | `proguard-rules.pro`, or the generated code fails at run time | |
 
+   An Android application with a `targetSdk` of 37 or higher must also declare
+   and request
+   [`ACCESS_LOCAL_NETWORK`](https://developer.android.com/privacy-and-security/local-network-permission).
+   The example targets 36, where Android grants it.
+
    Pass no `Hotspot` to `RecorderClient` to copy only over Bluetooth. Then you
    need nothing for Wi-Fi.
 

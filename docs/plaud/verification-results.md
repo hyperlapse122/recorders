@@ -24,6 +24,37 @@ One registered Note Pro with firmware V67585, on a Mac with macOS 27.4, an iPhon
 - The account signed in on the Mac and on Linux. The Swift and Kotlin runs restored a saved account.
 - Before the first run, no scan found the recorder, because an Android app was connected to it. It advertised again after its owner had removed that app. See [Discovery](protocol.md#discovery).
 
+### Wi-Fi
+
+The same recorder and computers, on the same day. The recording has 10,728,448 bytes, which is 42 minutes. "Identical" means that the finished Opus file has the same SHA-256 as the copy that the Mac made over Bluetooth alone in 147 seconds.
+
+| Procedure | macOS | Linux | iPhone | Android |
+| --- | --- | --- | --- | --- |
+| Copy the recording over Wi-Fi in one go | 27 and 32 seconds, identical | 23 seconds, identical | | |
+| Cancel at 40 percent (on the Mac at 30 and 70), then continue over Wi-Fi | Identical | Identical | Identical | Identical |
+| Time of a cancelled part and of the last part | 22 to 24 seconds | 16 and 24 seconds | 20 and 19 seconds | 15 and 18 seconds |
+| Use Bluetooth on the same link afterwards | 62 KB/s | Slow, then 60 to 66 KB/s on the new link that the driver made | Status replies were fast again | 74 KB/s |
+
+Only on the Mac:
+
+- Wi-Fi to 30 percent, Bluetooth to 45 percent, and Wi-Fi for the rest gave an identical file.
+- With port 8081 in use by another program, the download started over Bluetooth after 0.3 seconds. The network did not change.
+- The process was killed on the recorder's network after 379,456 bytes. The next process left that network with `desktop_recover_network`, continued from there, and the file was identical. No recovery record and no saved network remained.
+- Recordings of 13 KB stayed on Bluetooth.
+
+Only on Linux:
+
+- With the firewall closed for port 8081, the recorder could not connect. The driver gave up after 15 seconds and continued over Bluetooth. The first version of the driver failed here, and [Access point](protocol.md#access-point) explains why.
+- With the firewall open, the computer was back on its earlier Wi-Fi network after each run. No temporary profile remained, and the default route stayed the wired one.
+
+The Mac and Linux used a wired internet connection. The iPhone and Android runs used the platform code of `examples` in a small test application.
+
+On Linux, we also cancelled a download at the moment when the driver closed the slow link. The driver finished the new link in 4 seconds and returned `Cancelled`, and the recorder answered on it in 0.12 seconds.
+
+Not tested over Wi-Fi with a physical recorder: Windows, a person who declines the network, a Bluetooth link that ends during the transfer, the driver during a recording, other firmware, and a second Note Pro. The simulator covers these failures, except for Windows and other hardware. A raw client, not the driver, showed that a transfer goes on when a recording starts.
+
+### Not tested
+
 Not tested with this code on a physical recorder: Windows, the button, a lost link, changes of settings or the name, registration, Find My, and the USB disk.
 
 ## Physical recorder, December 27, 2026
@@ -78,6 +109,6 @@ An owner's session went from the global origin to a regional one, as [Account](a
 
 ## Simulator
 
-The tests of `recorders-plaud` drive the driver through the public API against the simulator. They cover what the physical runs did not: lost, repeated, and damaged packets, silence, lost replies, a lost link, a wrong key, a refused registration, the button during a download, and settings. The simulator shares the wire codecs with the driver. Fixed byte vectors check these codecs on their own.
+The tests of `recorders-plaud` drive the driver through the public API against the simulator. They cover what the physical runs did not: for Wi-Fi a declined network, a broken or silent connection, damaged messages, a lost Bluetooth link, a recording that starts, strangers on the port, and a network that cannot be restored, and for Bluetooth lost, repeated, and damaged packets, silence, lost replies, a lost link, a wrong key, a refused registration, the button during a download, and settings. The simulator shares the wire codecs with the driver. Fixed byte vectors check these codecs on their own.
 
 The simulator proves how the driver reacts. It does not prove that a recorder behaves like it.

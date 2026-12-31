@@ -10,6 +10,8 @@ The `recorders-desktop` crate gives a `RecorderClient` the Bluetooth and Wi-Fi o
 | Linux | Rust and a C linker. The D-Bus library is not needed. | BlueZ with an LE adapter that is on. Wi-Fi needs NetworkManager with `AddAndActivateConnection2` (1.16 or newer), which must manage the adapter. |
 | Windows | Rust with the MSVC target, the Visual Studio C++ Build Tools, and a Windows SDK | Windows 10 or 11 with Bluetooth LE. Wi-Fi needs the WLAN AutoConfig service. Windows 11 24H2 also needs location access for desktop apps. |
 
+A Plaud Note Pro connects to TCP port 8081 of the computer during a Wi-Fi transfer. Let that port through a firewall for the recorder's network. Otherwise the transfer continues over Bluetooth after about 15 seconds.
+
 On Linux, use the desktop session of the user who owns the Wi-Fi connection. Nothing needs root. Windows describes its location setting in [Wi-Fi access and location](https://learn.microsoft.com/en-us/windows/win32/nativewifi/wi-fi-access-location-changes).
 
 A Swift application on macOS that links the Rust code as a static library must also link CoreBluetooth, CoreLocation, CoreWLAN, and SecurityFoundation.

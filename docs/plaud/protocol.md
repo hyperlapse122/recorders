@@ -1,6 +1,6 @@
-# Plaud Note Pro: Bluetooth protocol
+# Plaud Note Pro: protocol
 
-This unofficial reference describes protocol version 20. It comes from one Note Pro with firmware V67585, and from that firmware on an [emulated board](firmware.md). [Verification results](verification-results.md) says what was observed where. Other firmware can differ.
+This unofficial reference describes protocol version 20, over Bluetooth and over the recorder's own Wi-Fi. It comes from one Note Pro with firmware V67585, and from that firmware on an [emulated board](firmware.md). [Verification results](verification-results.md) says what was observed where. Other firmware can differ.
 
 All integers are little-endian. `u24` is an integer of 3 bytes. A recording id is the start time in Unix seconds, UTC.
 
@@ -103,6 +103,8 @@ Offsets count from the start of the frame. The payload starts at offset 3.
 | 6 | Read the storage | none | 6: free bytes u64 @3, total bytes u64 @11 |
 | 8 | Read or write a setting | 1 to read or 2 to write u8, setting u16, value u32 for a write | 8: setting u16 @3, value u32 @5 |
 | 9 | Read the battery | none | 9: charger connected u8 @3, percent u8 @4 |
+| 10 | Turn the access point on | 0 u8, password of 8 ASCII bytes | 10: status u8 @3, password @4. See [Wi-Fi](#wi-fi) |
+| 13 | Turn the access point off | 0 u8 | 13: status u8 @3 (0 is success, 1 when it was off) |
 | 20 | Start a recording | `01 00` | 20: recording state |
 | 21 | Pause | id u32, 0 u8 | 21: recording state |
 | 22 | Resume | id u32, 0 u8 | 22: recording state |
@@ -133,7 +135,7 @@ Replies 20, 21, and 22 have the id (u32 @3), the size (u32 @7), and a status (u8
 | 7 | The battery is empty | |
 | 8 | The recorder updates its firmware | |
 
-A running recording continues when the link drops. A paused one ends and is saved. A recording that starts stops a transfer.
+A running recording continues when the link drops. A paused one ends and is saved. A recording that starts stops a transfer over Bluetooth, but not one over Wi-Fi.
 
 ### Recording list
 
@@ -163,6 +165,69 @@ An interrupted transfer continues from any offset. The driver gives up after 10 
 
 An end offset of 0 on the active recording is live audio: the recorder sends the file while it grows, and ends it when the recording pauses or stops. Other commands work at the same time. The first bytes are the same header as in a [finished file](recordings.md).
 
+## Wi-Fi
+
+The recorder can open an access point and send recordings much faster than over Bluetooth. Bluetooth stays connected all the time and answers commands during a transfer.
+
+The facts in this section were measured on one Note Pro with firmware V67585, except where the text says "inferred". Other firmware was not tried. The emulated board has no Wi-Fi.
+
+### Access point
+
+1. The phone chooses a password of 8 characters and sends it with command 10. The recorder cuts a longer one.
+2. The recorder answers within 50 ms. Status 0 means that it accepts. The same frame arrives again after about 2.8 seconds, when the network is on.
+3. The phone joins the network `Plaud` and the last four digits of the serial number, with WPA2. No reply contains this name. The rule is inferred, and the recorder that we used followed it. The recorder has the address 192.168.43.1 and gives the phone one by DHCP.
+4. After the transfer, the phone sends command 13. Event 141 follows after about 1.5 seconds.
+
+Until event 141, the access point is still closing:
+
+- Command 10 gets status 4, as it does while an access point is on, and the recorder ignores the new password. The driver then sends command 13, waits for event 141, and asks again.
+- Command 28 gets status 0, but the recorder drops the transfer at once with frame 30. The driver therefore waits for event 141 before it uses Bluetooth for a file.
+
+The recorder slows Bluetooth down while its access point is on. An iPhone and an Android phone were fast again within 5 seconds, and a Mac within 1. On Linux the link stayed at 4 KB/s instead of 65, for as long as we watched (74 seconds). A new link was fast. Before a transfer of 40 KB or more, the driver therefore waits up to 5 seconds for a fast reply, and then connects again.
+
+An access point turns itself off, and event 141 reports it. It went off about 60 seconds after a phone had left both the network and Bluetooth (inferred from the times in a log). One that nobody joined was still on after 3 minutes while Bluetooth was connected.
+
+### Connection
+
+The recorder is the client. It opens a WebSocket to port 8081 of the phone, with the request `GET // HTTP/1.1`, and tries again until somebody listens. It got through 0.1 to 2.2 seconds after the phone had joined and listened. No command for another port is known.
+
+A firewall on the phone or computer must let this connection in.
+
+Each message in either direction is one binary WebSocket message. It is the AES-256-GCM encryption of a sequence number (u32) and a packet, with the key, the nonce, and the additional data of the Bluetooth connection. Bluetooth uses ChaCha20-Poly1305 with the same three values. Each side counts its messages on this connection from 1.
+
+[Another project](https://codeberg.org/treeshaker/aPlaud) reports ChaCha20 here for its Note Pro. We could not confirm that. The driver would then continue over Bluetooth.
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 0 | u24 | Size of the packet |
+| 3 | u8 | Version. The recorder sends 2 and accepts 1 |
+| 4 | u16 | Command |
+| 6 | u16 | Size of the JSON text |
+| 8 | text | JSON |
+| after it | bytes | Data |
+
+| Command | Direction | JSON |
+| --- | --- | --- |
+| 2 | From the recorder, each second until command 1 | `token`, `pVer` 20 |
+| 1 | To the recorder | `token` with the account id, padded with the character `0` to 32 bytes, and `stamp` with the time in Unix seconds. The answer has `status` 0 |
+| 3 | From the recorder, every 5 seconds | `charging`, `volume` with the battery percentage, `voltage` in millivolts |
+| 11 | To the recorder | `uid`, `start`, `single`. The answer has `uid`, `status`, `count`, `offset`, and the entries of a [recording list](#recording-list) as data. The driver does not use it |
+| 12 | To the recorder | `session` with the recording id, `scene` 1, `start` and `end` offsets. The answer has `status`: 0, or 10 for an unknown recording |
+| 13 | From the recorder | `session`, `offset`, `length`, and `last`, which is 1 in the final packet. The data has up to 8,624 bytes |
+| 15 | To the recorder | `session`, `scene`. Stops a transfer. The driver closes the connection instead, which worked as well |
+| 0 | From the recorder | `cmd` and `code`, for a command that it refuses |
+
+### Transfer
+
+The bytes are the same encrypted file as over Bluetooth, and a transfer can start at any offset. Both ways can therefore continue a file that the other one began. The packets have no checksum of their own, but the encryption detects damage.
+
+| | Bluetooth | Wi-Fi |
+| --- | --- | --- |
+| Speed | 65 to 83 KB/s | about 1.7 MB/s |
+| Time before the first byte | under 1 second | 12 to 23 seconds, most of it for joining. The longest join on a Mac took 28 |
+
+The driver uses Wi-Fi from 2.6 MB of missing bytes, which is about ten minutes of audio, when the application supplied a `Hotspot`. Whenever Wi-Fi fails, the driver turns the access point off, leaves the network, and continues over Bluetooth from the last byte. If a recording has started in the meantime, it reports `Busy`, because Bluetooth carries no file then. If port 8081 is taken, the driver uses Bluetooth and does not touch the network.
+
 ## Events
 
 | Command | Meaning |
@@ -172,3 +237,4 @@ An end offset of 0 on the active recording is live audio: the recorder sends the
 | 20 to 23 | Somebody started, paused, resumed, or stopped a recording. Same layout as the reply |
 | 29 | A transfer is complete |
 | 138 | The recorder asks whether the application is there. Without the answer 138 with `FF 08`, it disconnects |
+| 141 | The access point is off. Four zero bytes follow |
