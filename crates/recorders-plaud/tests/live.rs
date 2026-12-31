@@ -27,6 +27,17 @@ async fn take(live: &PlaudLiveAudio, pieces: usize) {
     }
 }
 
+/// Waits until the recorder heard about the end `times` times. The driver says it
+/// when no call waits, so the next call can come first.
+async fn told_about_the_end(bench: &Bench, recorder: &Recorder, times: usize) {
+    let start = bench.clock.now();
+    while bench.count(29) < times {
+        assert!(bench.clock.now() - start < Duration::from_secs(5));
+        recorder.status().await.unwrap();
+    }
+    assert_eq!(bench.count(29), times);
+}
+
 #[test]
 fn live_audio_follows_a_recording_until_it_pauses() {
     block_on(async {
@@ -51,9 +62,8 @@ fn live_audio_follows_a_recording_until_it_pauses() {
         take(&again, 5).await;
         recorder.stop().await.unwrap();
         while again.next().await.unwrap().is_some() {}
-        // The recorder heard about the end each time.
-        recorder.status().await.unwrap();
-        assert_eq!((bench.count(28), bench.count(29)), (2, 2));
+        told_about_the_end(&bench, &recorder, 2).await;
+        assert_eq!(bench.count(28), 2);
 
         let recording = recorder.recordings().await.unwrap().remove(0);
         recorder.download(recording, bench.path()).await.unwrap();
@@ -95,11 +105,7 @@ fn live_audio_that_nobody_keeps_is_stopped() {
         drop(plaud.live_audio().await.unwrap());
         bench.air.advance(Duration::from_secs(2));
         // The next page tells the driver that nobody wants it.
-        let start = bench.clock.now();
-        while bench.count(29) == 0 {
-            recorder.status().await.unwrap();
-        }
-        assert!(bench.clock.now() - start < Duration::from_secs(5));
+        told_about_the_end(&bench, &recorder, 1).await;
     });
 }
 
@@ -127,8 +133,7 @@ fn live_audio_ends_with_the_reason() {
             let (bench, recorder, error) = error(fault).await;
             assert!(matches!(error, RecorderError::InvalidData { .. }));
             // Only the live audio ended.
-            recorder.status().await.unwrap();
-            assert_eq!(bench.count(29), 1);
+            told_about_the_end(&bench, &recorder, 1).await;
         }
         let (_, recorder, error) = error(FileFault::DropLink).await;
         assert!(matches!(error, RecorderError::Disconnected { .. }));
@@ -147,8 +152,7 @@ fn live_audio_ends_when_nothing_arrives() {
             .with(|recorder, _| recorder.fail_file_packet(0, FileFault::Stall));
         let live = plaud.live_audio().await.unwrap();
         assert_eq!(live.next().await, Err(RecorderError::NoReply));
-        recorder.status().await.unwrap();
-        assert_eq!(bench.count(29), 1);
+        told_about_the_end(&bench, &recorder, 1).await;
     });
 }
 
