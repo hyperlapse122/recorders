@@ -22,6 +22,7 @@ mod copy;
 mod driver;
 mod error;
 mod events;
+mod maintenance;
 mod model;
 mod operation;
 mod partial;
@@ -34,9 +35,10 @@ pub use cancel::CancelToken;
 pub use client::RecorderClient;
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use context::{Context, Link};
-pub use copy::{Download, VerifiedCopy};
+pub use copy::{Download, SourceDigest, VerifiedCopy};
 pub use driver::{DeviceDriver, Driver, Identity, Session};
 pub use error::{PlatformError, RecorderError, Result};
+pub use maintenance::{MaintenanceCapabilities, MaintenanceSupport};
 pub use model::{
     Battery, DiscoveredRecorder, Event, IfUnregistered, Phase, Recording, Status, Storage,
 };

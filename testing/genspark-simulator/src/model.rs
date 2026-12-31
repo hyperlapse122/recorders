@@ -98,6 +98,10 @@ pub struct Options {
     pub keys: Keys,
     /// The hardware address.
     pub address: [u8; 6],
+    /// The advertised model code.
+    pub sku: [u8; 3],
+    /// The advertised protocol version.
+    pub protocol: u8,
     /// Whether it has an owner. Without one, it does not record.
     pub registered: bool,
     /// The battery level.
@@ -127,6 +131,8 @@ impl Default for Options {
         Self {
             keys: Keys::default(),
             address: [2, 0, 0, 0, 0, 1],
+            sku: *b"602",
+            protocol: 24,
             registered: true,
             battery: 87,
             capacity_kb: 1_000_000,
@@ -338,8 +344,10 @@ impl Note {
             return None;
         }
         let mut data = *b"602\0\0\0\0\0\0GSPKHW\0\xd2\x46\0\0\x18A1NV";
+        data[..3].copy_from_slice(&self.options.sku);
         data[3..9].copy_from_slice(&self.options.address);
         data[15] = if self.options.registered { 0x40 } else { 0 };
+        data[20] = self.options.protocol;
         Some(data)
     }
 

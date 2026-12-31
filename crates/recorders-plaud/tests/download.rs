@@ -13,6 +13,7 @@ use recorders_core::{
     CancelToken, Download, Event, Phase, Recorder, RecorderError, Recording, Result,
 };
 use recorders_plaud::testing::silence;
+use sha2::{Digest, Sha256};
 
 /// 95 seconds, in 700 packets.
 const LONG: u32 = 1_789_910_000;
@@ -36,6 +37,14 @@ async fn after(
         .with(|recorder, _| recorder.fail_file_packet(100, fault));
     let first = recorder.download(recording.clone(), bench.path()).await;
     let error = first.unwrap_err();
+    assert!(
+        bench.directory.path().read_dir().unwrap().all(|entry| entry
+            .unwrap()
+            .path()
+            .extension()
+            .unwrap()
+            == "partial")
+    );
     let recorder = match error {
         RecorderError::NoReply | RecorderError::Disconnected { .. } => bench.connected().await,
         _ => recorder,
@@ -45,6 +54,26 @@ async fn after(
 
 fn is_playable(download: &Download) -> bool {
     std::fs::read(download.copy().path()).unwrap() == silence(95 * 50)
+}
+
+fn sha256(data: &[u8]) -> String {
+    Sha256::digest(data)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn assert_source(bench: &Bench, download: &Download) {
+    let copy = download.copy();
+    let source = copy.source_digest().unwrap();
+    let encrypted = bench.air.with(|recorder, _| recorder.file(LONG).unwrap());
+    assert_eq!(source.recorder_serial, Options::default().serial);
+    assert_eq!(source.recording, copy.recording());
+    assert_eq!(source.recording.id, LONG.to_string());
+    assert_eq!(source.recording.bytes, encrypted.len() as u64);
+    assert_eq!(source.sha256_hex, sha256(&encrypted));
+    let opus = std::fs::read(copy.path()).unwrap();
+    assert_ne!(source.sha256_hex, sha256(&opus));
 }
 
 #[test]
@@ -57,6 +86,7 @@ fn downloads_a_playable_file() {
         let download = recorder.download(recording, bench.path()).await.unwrap();
         assert!(download.copy().path().ends_with(".opus"));
         assert!(is_playable(&download));
+        assert_source(&bench, &download);
         // It hears about the end of every transfer, also of a complete one.
         assert_eq!(bench.commands().last(), Some(&29));
     });
@@ -103,7 +133,9 @@ fn an_interrupted_download_continues() {
             let (error, second) = after(&bench, fault).await;
             assert!(bench.clock.now() - start < Duration::from_secs(20));
             assert!(expected(&error), "{fault:?}: {error:?}");
-            assert!(is_playable(&second.unwrap()), "{fault:?}");
+            let second = second.unwrap();
+            assert!(is_playable(&second), "{fault:?}");
+            assert_source(&bench, &second);
             assert_eq!(bench.starts(), [0, kept * 208], "{fault:?}");
         }
     });
@@ -117,7 +149,41 @@ fn a_damaged_download_starts_over() {
         assert!(
             matches!(error, RecorderError::InvalidData { reason } if reason.contains("checksum"))
         );
-        assert!(is_playable(&second.unwrap()));
+        let second = second.unwrap();
+        assert!(is_playable(&second));
+        assert_source(&bench, &second);
+        assert_eq!(bench.starts(), [0, 0]);
+    });
+}
+
+#[test]
+fn an_intact_cached_copy_preserves_its_source_digest() {
+    block_on(async {
+        let bench = Bench::new(Options::default()).await;
+        let recorder = bench.connected().await;
+        let recording = long(&recorder).await;
+        let first = recorder
+            .download(recording.clone(), bench.path())
+            .await
+            .unwrap()
+            .copy();
+        recorder.disconnect().await;
+
+        let recorder = bench.connected().await;
+        let cached = recorder
+            .download(recording.clone(), bench.path())
+            .await
+            .unwrap()
+            .copy();
+        assert_eq!(cached.source_digest(), first.source_digest());
+        assert_eq!(cached.path(), first.path());
+        assert_eq!(bench.starts(), [0]);
+
+        let original = cached.source_digest().unwrap().sha256_hex;
+        let changed = cached.path().replace(&original, &"0".repeat(64));
+        std::fs::rename(cached.path(), changed).unwrap();
+        let repaired = recorder.download(recording, bench.path()).await.unwrap();
+        assert_source(&bench, &repaired);
         assert_eq!(bench.starts(), [0, 0]);
     });
 }

@@ -449,6 +449,27 @@ fn a_call_with_a_cancelled_token_sends_nothing() {
 }
 
 #[test]
+fn a_legacy_copy_is_reused_without_a_source_digest() {
+    let recording = recording(5, 1);
+    let setup = Setup::new(b"audio".into(), vec![recording.clone()]);
+    // The 0.1.0 cache filename for this recorder and file.
+    let path = setup
+        .directory
+        .path()
+        .join("a-ba46ca48d8ca9ed4-ce080df4d9daa3fb.bin");
+    fs::write(&path, b"audio").unwrap();
+    block_on(async {
+        let recorder = setup.connect().await.unwrap();
+        let copy = setup.copy(&recorder, recording).await;
+        assert_eq!(Path::new(&copy.path()), path);
+        assert_eq!(copy.source_digest(), None);
+        assert!(setup.log().is_empty());
+        recorder.delete(copy).await.unwrap();
+        assert!(recorder.recordings().await.unwrap().is_empty());
+    });
+}
+
+#[test]
 fn a_renamed_file_does_not_pass_for_another_recording() {
     let other = Recording {
         id: "b".into(),
@@ -460,10 +481,14 @@ fn a_renamed_file_does_not_pass_for_another_recording() {
         let first = setup.copy(&recorder, recording(5, 1)).await;
         *setup.fake.data.lock().unwrap() = b"other".into();
         let second = setup.copy(&recorder, other).await;
-        let prefix = first.path().rsplit_once('-').unwrap().0.to_owned();
-        let content = second.path().rsplit_once('-').unwrap().1.to_owned();
+        let first_path = first.path();
+        let first_source = first.source_digest().unwrap().sha256_hex;
+        let (prefix, _) = first_path.split_once(&first_source).unwrap();
+        let second_path = second.path();
+        let second_source = second.source_digest().unwrap().sha256_hex;
+        let (_, content) = second_path.split_once(&second_source).unwrap();
         fs::remove_file(first.path()).unwrap();
-        fs::rename(second.path(), format!("{prefix}-{content}")).unwrap();
+        fs::rename(second.path(), format!("{prefix}{second_source}{content}")).unwrap();
 
         *setup.fake.data.lock().unwrap() = b"first".into();
         let copy = setup.copy(&recorder, recording(5, 1)).await;
