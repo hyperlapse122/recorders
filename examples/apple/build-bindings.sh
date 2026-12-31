@@ -26,7 +26,7 @@ mkdir -p "$out/headers" "$sources"
 # The same versions as in Package.swift. Set them only for cargo: they confuse xcodebuild.
 for target in "${targets[@]}"; do
   IPHONEOS_DEPLOYMENT_TARGET=17.0 MACOSX_DEPLOYMENT_TARGET=14.0 \
-    cargo rustc --release --locked --lib --crate-type staticlib --target "$target" \
+    cargo rustc --release --lib --crate-type staticlib --target "$target" \
     --manifest-path "$crate/Cargo.toml" ${features[@]+"${features[@]}"}
 done
 
@@ -34,7 +34,7 @@ done
 # uniffi-bindgen calls `cargo metadata`, so it must run in the crate.
 library=$PWD/$crate/target/aarch64-apple-darwin/release/libapp_bindings.a
 absolute=$PWD/$sources
-(cd "$crate" && cargo run --release --locked --features bindgen --bin uniffi-bindgen -- \
+(cd "$crate" && cargo run --release --features bindgen --bin uniffi-bindgen -- \
   generate "$library" --language swift --no-format --out-dir "$absolute")
 
 # UniFFI writes one C module per crate. Xcode reads one file, with this name.

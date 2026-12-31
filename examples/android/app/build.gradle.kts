@@ -86,7 +86,7 @@ abstract class BuildBindings @Inject constructor(private val processes: ExecOper
             environment(environment)
             environment("CARGO_TARGET_DIR", crate.dir("target").get().asFile.path)
             val chosen = features.get().flatMap { listOf("--features", it) }
-            commandLine(listOf("cargo", command, "--release", "--locked") + chosen + arguments)
+            commandLine(listOf("cargo", command, "--release") + chosen + arguments)
         }
     }
 
