@@ -119,7 +119,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865' 'platforms;android-37.0'
       - *cache
       - *enable-cache
-      - run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+      - run: ./gradlew --no-daemon -I check-robolectric.init.gradle.kts assembleDebug testDebugUnitTest
         working-directory: examples/android
       - run: ./gradlew --no-daemon assembleDebug -Psimulated
         working-directory: examples/android
