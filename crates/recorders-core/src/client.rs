@@ -10,7 +10,7 @@ use futures_lite::future::or;
 
 use crate::{
     Advertisement, Bluetooth, CancelToken, Clock, Context, DiscoveredRecorder, Driver, Hotspot,
-    IfUnregistered, Recorder, RecorderError, Result, SystemClock,
+    IfUnregistered, Recorder, RecorderError, Result, SystemClock, TransportSelector,
     cancel::cancelled,
     lock,
     worker::{Connect, Shared},
@@ -25,6 +25,7 @@ const SCAN_GRACE: Duration = Duration::from_secs(10);
 pub struct RecorderClient {
     bluetooth: Arc<dyn Bluetooth>,
     hotspot: Option<Arc<dyn Hotspot>>,
+    transport_selector: Option<Arc<dyn TransportSelector>>,
     /// Whether a connection uses the hotspot. There is only one network.
     network: Arc<AtomicBool>,
     drivers: Vec<Arc<Driver>>,
@@ -41,7 +42,7 @@ impl fmt::Debug for RecorderClient {
 
 #[cfg_attr(feature = "uniffi", uniffi::export)]
 impl RecorderClient {
-    /// Creates a client. Without a `hotspot`, everything uses Bluetooth.
+    /// Creates a client. A `hotspot` enables automatic Wi-Fi selection.
     #[cfg_attr(feature = "uniffi", uniffi::constructor)]
     pub fn new(
         bluetooth: Arc<dyn Bluetooth>,
@@ -118,6 +119,7 @@ impl RecorderClient {
         let context = Context::new(
             self.bluetooth.clone(),
             self.hotspot.clone(),
+            self.transport_selector.clone(),
             self.network.clone(),
             self.clock.clone(),
             shared.events.clone(),
@@ -134,6 +136,15 @@ impl RecorderClient {
         .start(self.cancel.clone())
         .await
     }
+
+    /// Returns the same client with a selector that chooses the transport
+    /// for each transfer on connections opened by the returned client.
+    pub fn with_transport_selector(&self, selector: Arc<dyn TransportSelector>) -> Arc<Self> {
+        Arc::new(Self {
+            transport_selector: Some(selector),
+            ..self.clone()
+        })
+    }
 }
 
 impl RecorderClient {
@@ -147,6 +158,7 @@ impl RecorderClient {
         Arc::new(Self {
             bluetooth,
             hotspot,
+            transport_selector: None,
             network: Arc::default(),
             drivers,
             clock,

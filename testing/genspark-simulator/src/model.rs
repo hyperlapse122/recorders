@@ -118,6 +118,8 @@ pub struct Options {
     pub bluetooth_packet: usize,
     /// The size of a file packet over Wi-Fi.
     pub wifi_packet: usize,
+    /// Whether the advertisement reports Wi-Fi support.
+    pub advertises_wifi: bool,
     /// Whether the access point displaces Bluetooth, as on the real recorder.
     pub wifi_drops_link: bool,
     /// How long an access point without a client stays on.
@@ -141,6 +143,7 @@ impl Default for Options {
             max_write: 244,
             bluetooth_packet: 1024,
             wifi_packet: 8192,
+            advertises_wifi: true,
             wifi_drops_link: true,
             unused_wifi_limit: Duration::from_secs(90),
             lists_crc: true,
@@ -347,6 +350,9 @@ impl Note {
         data[..3].copy_from_slice(&self.options.sku);
         data[3..9].copy_from_slice(&self.options.address);
         data[15] = if self.options.registered { 0x40 } else { 0 };
+        if !self.options.advertises_wifi {
+            data[17] = 0;
+        }
         data[20] = self.options.protocol;
         Some(data)
     }

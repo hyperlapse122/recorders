@@ -360,3 +360,141 @@ fn a_recorder_that_is_gone_ends_the_wait() {
     });
     assert!((90..120).contains(&seconds), "{seconds}");
 }
+
+#[test]
+fn a_selector_can_switch_radios_and_owns_the_selected_network() {
+    use recorders_core::{
+        Hotspot, HotspotAccess, PlatformError, TransportSelector, WifiTransport, async_trait,
+    };
+
+    struct SelectedHotspot {
+        note: genspark_simulator::Simulator,
+        calls: Arc<Mutex<Vec<&'static str>>>,
+    }
+
+    #[async_trait]
+    impl Hotspot for SelectedHotspot {
+        async fn join(&self, access: Arc<HotspotAccess>) -> Result<(), PlatformError> {
+            self.calls.lock().unwrap().push("join");
+            self.note.join(access).await
+        }
+
+        async fn leave(&self) -> Result<(), PlatformError> {
+            self.calls.lock().unwrap().push("leave");
+            self.note.leave().await
+        }
+    }
+
+    struct Selector {
+        hotspot: Arc<dyn Hotspot>,
+        calls: Mutex<Vec<(Recording, u64, bool)>>,
+    }
+
+    #[async_trait]
+    impl TransportSelector for Selector {
+        async fn select(
+            &self,
+            recording: Recording,
+            remaining_bytes: u64,
+            wifi_available: bool,
+        ) -> Result<Option<Arc<WifiTransport>>, PlatformError> {
+            let mut calls = self.calls.lock().unwrap();
+            calls.push((recording, remaining_bytes, wifi_available));
+            Ok(if calls.len() == 2 {
+                Some(WifiTransport::new(self.hotspot.clone()))
+            } else {
+                None
+            })
+        }
+    }
+
+    let mut bench = Bench::build(
+        Options {
+            recordings: vec![
+                Stored::tone("one.raw", 100),
+                Stored::tone("two.raw", 100),
+                Stored::tone("three.raw", 100),
+            ],
+            ..Options::default()
+        },
+        false,
+        Arc::new(recorders_core::SystemClock::default()),
+    );
+    let network_calls = Arc::new(Mutex::new(Vec::new()));
+    let selector = Arc::new(Selector {
+        hotspot: Arc::new(SelectedHotspot {
+            note: bench.note.clone(),
+            calls: network_calls.clone(),
+        }),
+        calls: Mutex::new(Vec::new()),
+    });
+    bench.client = bench.client.with_transport_selector(selector.clone());
+    block_on(async {
+        let (recorder, _) = bench.ready().await;
+        let recordings = recorder.recordings().await.unwrap();
+        assert_eq!(recordings.len(), 3);
+        for (index, recording) in recordings.iter().enumerate() {
+            bench.note.note(|note| note.clear_log());
+            let download = bench.download(&recorder, recording).await.unwrap();
+            assert_eq!(opus_packets_of(&download), tone(100));
+            if index == 1 {
+                assert!(!bench.requests("filect").is_empty());
+                assert!(bench.requests("opusfile").is_empty());
+            } else {
+                assert!(!bench.requests("opusfile").is_empty());
+                assert!(bench.requests("filect").is_empty());
+            }
+        }
+        assert_eq!(*network_calls.lock().unwrap(), ["join", "leave"]);
+        assert_usable(&bench, &recorder).await;
+
+        bench.download(&recorder, &recordings[1]).await.unwrap();
+        let calls = selector.calls.lock().unwrap();
+        assert_eq!(calls.len(), 3);
+        for (call, recording) in calls.iter().zip(&recordings) {
+            assert_eq!(&call.0, recording);
+            assert_eq!(call.1, recording.bytes);
+            assert!(call.2);
+        }
+        assert_eq!(*network_calls.lock().unwrap(), ["join", "leave"]);
+    });
+}
+
+#[test]
+fn a_selector_is_told_when_the_recorder_has_no_wifi() {
+    use recorders_core::{Hotspot, PlatformError, TransportSelector, WifiTransport, async_trait};
+
+    struct Selector(Mutex<Vec<bool>>, Arc<dyn Hotspot>);
+
+    #[async_trait]
+    impl TransportSelector for Selector {
+        async fn select(
+            &self,
+            _recording: Recording,
+            _remaining_bytes: u64,
+            wifi_available: bool,
+        ) -> Result<Option<Arc<WifiTransport>>, PlatformError> {
+            self.0.lock().unwrap().push(wifi_available);
+            Ok(Some(WifiTransport::new(self.1.clone())))
+        }
+    }
+
+    let mut bench = Bench::with_wifi(Options {
+        advertises_wifi: false,
+        ..with(100)
+    });
+    let selector = Arc::new(Selector(
+        Mutex::new(Vec::new()),
+        Arc::new(bench.note.clone()),
+    ));
+    bench.client = bench.client.with_transport_selector(selector.clone());
+    block_on(async {
+        let (recorder, _) = bench.ready().await;
+        let recording = listed(&recorder).await;
+        let error = bench.download(&recorder, &recording).await.unwrap_err();
+        assert!(matches!(error, RecorderError::Unsupported { .. }));
+        assert_eq!(*selector.0.lock().unwrap(), [false]);
+        assert!(bench.note.commands("wifi").is_empty());
+        assert!(bench.requests("opusfile").is_empty());
+    });
+}

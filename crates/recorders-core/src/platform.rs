@@ -2,7 +2,7 @@ use std::{fmt, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 
-use crate::PlatformError;
+use crate::{PlatformError, Recording};
 
 /// One manufacturer-specific section of an advertisement.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -166,6 +166,43 @@ pub trait Hotspot: Send + Sync {
     async fn leave(&self) -> Result<(), PlatformError>;
 }
 
+/// The adapter and application state for a single Wi-Fi transfer.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Object))]
+pub struct WifiTransport(pub(crate) Arc<dyn Hotspot>);
+
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+impl WifiTransport {
+    /// Uses the same adapter for joining and restoring the network.
+    #[cfg_attr(feature = "uniffi", uniffi::constructor)]
+    pub fn new(hotspot: Arc<dyn Hotspot>) -> Arc<Self> {
+        Arc::new(Self(hotspot))
+    }
+}
+
+/// Chooses the transport for one recording transfer.
+///
+/// The worker awaits the callback for up to 30 seconds. Do not block the
+/// worker or wait for another command on the same recorder. Connections
+/// can call the selector concurrently.
+#[cfg_attr(feature = "uniffi", uniffi::export(rust, foreign))]
+#[async_trait]
+pub trait TransportSelector: Send + Sync {
+    /// Return `None` for Bluetooth, or a Wi-Fi transport to override the size threshold.
+    ///
+    /// `remaining_bytes` is the number of bytes the driver still needs.
+    /// `wifi_available` means the recorder supports Wi-Fi and the client's
+    /// network is free to use at the time of the call. The adapter should
+    /// join the network only when the core calls [`Hotspot::join`].
+    /// A selector error stops this download. [`PlatformError::Disconnected`]
+    /// refers to the adapter and leaves the recorder connection open.
+    async fn select(
+        &self,
+        recording: Recording,
+        remaining_bytes: u64,
+        wifi_available: bool,
+    ) -> Result<Option<Arc<WifiTransport>>, PlatformError>;
+}
+
 /// UniFFI 0.33 derives the name of a foreign trait's registration symbol after
 /// it renamed the trait for Swift, so the generated Swift links against names
 /// that do not exist. These aliases provide them. Remove them when UniFFI uses
@@ -195,5 +232,12 @@ mod swift_names {
         vtable: NonNull<UniFfiTraitVtableHotspot>,
     ) {
         uniffi_recorders_core_fn_init_callback_vtable_hotspot(vtable);
+    }
+
+    #[unsafe(no_mangle)]
+    extern "C" fn uniffi_recorders_core_fn_init_callback_vtable_recorderstransportselector(
+        vtable: NonNull<UniFfiTraitVtableTransportSelector>,
+    ) {
+        uniffi_recorders_core_fn_init_callback_vtable_transportselector(vtable);
     }
 }

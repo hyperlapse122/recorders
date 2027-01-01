@@ -57,6 +57,82 @@ The API is async and needs no particular runtime.
 - **macOS, Linux, Windows:** the `desktop` feature implements them. Pass `desktop::desktop_bluetooth()` and `desktop::desktop_hotspot()`, and read the [setup guide](https://github.com/hyperlapse122/recorders/blob/main/docs/desktop.md) first.
 - **iOS and Android:** implement them in Swift and Kotlin. The [examples](https://github.com/hyperlapse122/recorders/tree/main/examples) contain both implementations.
 
+### Choose for each transfer
+
+Existing clients keep the drivers' size thresholds. To choose at transfer time,
+call `with_transport_selector` on the client and connect with the returned
+client. You can pass `None` for the constructor's hotspot. The selector supplies
+the Wi-Fi implementation itself, so its adapter handle and other state stay
+with that transfer through `join` and `leave`.
+
+```rust
+use recorders::{async_trait, Hotspot, PlatformError, RecorderClient, Recording, WifiTransport, TransportSelector};
+use std::sync::Arc;
+
+struct Adapter {
+    enabled: bool,
+    connected: bool,
+    hotspot: Arc<dyn Hotspot>,
+}
+
+struct Policy {
+    probe: fn() -> Result<Vec<Adapter>, PlatformError>,
+}
+
+#[async_trait]
+impl TransportSelector for Policy {
+    async fn select(&self, _: Recording, _: u64, wifi_available: bool)
+        -> Result<Option<Arc<WifiTransport>>, PlatformError>
+    {
+        if !wifi_available {
+            return Ok(None);
+        }
+        Ok((self.probe)()?.into_iter()
+            .find(|adapter| adapter.enabled && !adapter.connected)
+            .map(|adapter| WifiTransport::new(adapter.hotspot)))
+    }
+}
+
+fn configure(client: &RecorderClient, policy: Policy) -> Arc<RecorderClient> {
+    client.with_transport_selector(Arc::new(policy))
+}
+```
+
+The callback receives the recording, remaining source bytes and Wi-Fi availability.
+Return `None` for Bluetooth. Returning `Some(WifiTransport::new(hotspot))` requests Wi-Fi even for small
+files. Unsupported Wi-Fi returns `Unsupported`. Another connection can claim
+the network after the probe. Selection can then return `Busy`.
+Return promptly and do not await another command on the same recorder inside
+the callback. The worker drops the probe after 30 seconds.
+A failed or cancelled probe stops the download before transfer. Once Wi-Fi
+starts, the drivers can still recover over Bluetooth without probing again.
+Retrying a download probes again only if bytes are missing.
+
+## Sync and remove the original
+
+For a sync, we recommend deleting the original after you verify that the
+destination has durably saved the checked copy. A download alone never deletes.
+If the destination is a separate store, wait for its confirmation too.
+
+```rust,no_run
+# use recorders::{Recorder, Recording, Result};
+# async fn sync(recorder: &Recorder, recording: Recording, folder: String,
+#     confirm_saved: impl FnOnce(&str) -> Result<()>) -> Result<()> {
+let download = recorder.download(recording, folder).await?;
+let copy = download.copy();
+confirm_saved(&copy.path())?;
+if let Err(error) = recorder.delete(copy).await {
+    eprintln!("Copy saved. Could not confirm deletion: {error}");
+    return Err(error);
+}
+# Ok(())
+# }
+```
+
+Keep the original on cancellation, partial transfer or storage failure.
+If deletion is unconfirmed, check the listing before retrying. The API
+confirms removal from the listing and provides no restore or trash operation.
+
 ## Swift and Kotlin
 
 The `uniffi` feature exports the whole API, so you write no wrapper. Your application needs one Rust library of its own. It can contain other UniFFI crates too.

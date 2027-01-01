@@ -1,12 +1,15 @@
 use std::{
     io,
     net::{Ipv4Addr, SocketAddr, TcpStream},
+    sync::Arc,
     time::Duration,
 };
 
 use async_io::Async;
 use futures_lite::{AsyncReadExt, AsyncWriteExt};
-use recorders_core::{HotspotAccess, Operation, Partial, RecorderError, Recording, Result};
+use recorders_core::{
+    Hotspot, HotspotAccess, Operation, Partial, RecorderError, Recording, Result,
+};
 
 use crate::session::{REPLY_LIMIT, ToySession, invalid};
 
@@ -26,8 +29,13 @@ impl ToySession {
         operation: &Operation,
     ) -> Result<()> {
         let request = format!("GET {} {}", recording.id, partial.offset());
-        if self.context.can_join() {
-            self.over_wifi(&request, partial, operation).await
+        let missing = partial.total() - partial.offset();
+        if let Some(hotspot) = self
+            .context
+            .select_transport(operation, recording, missing, true, true)
+            .await?
+        {
+            self.over_wifi(&request, partial, operation, hotspot).await
         } else {
             self.over_bluetooth(&request, partial, operation).await
         }
@@ -68,11 +76,14 @@ impl ToySession {
         request: &str,
         partial: &mut Partial,
         operation: &Operation,
+        hotspot: Arc<dyn Hotspot>,
     ) -> Result<()> {
         operation.check()?;
         let command = operation.wind_down();
         let access = self.ask(&command, "WIFI", "ACCESS").await?;
-        let result = self.over_tcp(&access, request, partial, operation).await;
+        let result = self
+            .over_tcp(&access, request, partial, operation, hotspot)
+            .await;
         // The recorder dropped Bluetooth. Get it back, whatever happened.
         self.context.leave().await;
         self.reopen(&command).await?;
@@ -89,6 +100,7 @@ impl ToySession {
         request: &str,
         partial: &mut Partial,
         operation: &Operation,
+        hotspot: Arc<dyn Hotspot>,
     ) -> Result<()> {
         let fields: Vec<_> = access.split(' ').collect();
         let [ssid, password, port] = fields.as_slice() else {
@@ -96,7 +108,12 @@ impl ToySession {
         };
         let port = port.parse().map_err(|_| invalid("malformed port"))?;
         self.context
-            .join(operation, HotspotAccess::new(*ssid, *password), JOIN_LIMIT)
+            .join_with(
+                operation,
+                hotspot,
+                HotspotAccess::new(*ssid, *password),
+                JOIN_LIMIT,
+            )
             .await?;
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let connect = async {

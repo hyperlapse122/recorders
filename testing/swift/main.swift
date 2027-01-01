@@ -28,9 +28,22 @@ func emptyDirectory() throws -> String {
   return url.path()
 }
 
+final class Selector: RecordersTransportSelector {
+  let air: Air
+
+  init(_ air: Air) { self.air = air }
+
+  func select(recording: RecordersRecording, remainingBytes: UInt64, wifiAvailable: Bool)
+    async throws -> RecordersWifiTransport?
+  {
+    wifiAvailable ? RecordersWifiTransport(hotspot: air) : nil
+  }
+}
+
 func connect(_ air: Air, wifi: Bool) async throws -> RecordersRecorder {
-  let client = RecordersRecorderClient(
-    bluetooth: air, hotspot: wifi ? air : nil, drivers: [recordersToyDriver(pin: "1234")])
+  let base = RecordersRecorderClient(
+    bluetooth: air, hotspot: nil, drivers: [recordersToyDriver(pin: "1234")])
+  let client = wifi ? base.withTransportSelector(selector: Selector(air)) : base
   let found = try await client.discover(duration: 0.01)
   return try await client.connect(recorder: found[0], ifUnregistered: .fail)
 }

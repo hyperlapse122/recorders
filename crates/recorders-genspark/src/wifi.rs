@@ -9,12 +9,15 @@ use std::{
     io,
     net::{Ipv4Addr, SocketAddr, TcpStream},
     pin::pin,
+    sync::Arc,
     time::Duration,
 };
 
 use async_io::Async;
 use futures_lite::{AsyncReadExt, AsyncWriteExt, future::or};
-use recorders_core::{HotspotAccess, Operation, Partial, RecorderError, Recording, Result};
+use recorders_core::{
+    Hotspot, HotspotAccess, Operation, Partial, RecorderError, Recording, Result,
+};
 
 use crate::{
     protocol::{MAX_PAYLOAD, Packet, decimal, invalid, numbers},
@@ -110,11 +113,12 @@ impl GensparkSession {
         recording: &Recording,
         partial: &mut Partial,
         operation: &Operation,
+        hotspot: Arc<dyn Hotspot>,
     ) -> Result<()> {
         operation.check()?;
         let mut visit = Visit::default();
         let result = self
-            .transfer(number, recording, partial, operation, &mut visit)
+            .transfer(number, recording, partial, operation, &mut visit, hotspot)
             .await;
         if matches!(result, Err(RecorderError::Platform { .. })) {
             // A broken socket cannot carry the end. A new one may.
@@ -162,6 +166,7 @@ impl GensparkSession {
         partial: &mut Partial,
         operation: &Operation,
         visit: &mut Visit,
+        hotspot: Arc<dyn Hotspot>,
     ) -> Result<()> {
         self.send(ON).await?;
         let parse = |answer: &[u8]| {
@@ -176,7 +181,7 @@ impl GensparkSession {
 
         let context = self.context.clone();
         let network = HotspotAccess::new(access.ssid, access.password);
-        let join = context.join(operation, network, JOIN_LIMIT);
+        let join = context.join_with(operation, hotspot, network, JOIN_LIMIT);
         self.beside_bluetooth(operation, JOIN_LIMIT, join)
             .await?
             .ok_or(RecorderError::NoReply)?;

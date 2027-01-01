@@ -15,6 +15,29 @@ Start with the [`recorders` crate](crates/recorders/README.md).
 
 You need your own credentials for both. This project contains none. See [recorder maintenance](docs/maintenance.md) for supported operations and their requirements.
 
+## Deleting after a download
+
+For sync, we recommend deleting each original once the checked copy is
+durably saved at its destination. Downloads never delete automatically.
+Genspark transfers plain audio, and users report that Plaud shows a warning
+while recordings remain outside the trash. The device tests did not verify
+that indicator or whether Genspark encrypts storage internally.
+Keep a separate backup for important recordings.
+The local download is an audio file, so protect it as you would any other
+sensitive recording.
+
+Pass `download.copy()` to `recorder.delete`. The library checks the recording's
+listing and the local file again before sending the command, then checks the
+listing for its absence. If the file is missing or changed, download it again.
+If deletion returns `UnknownOutcome` or emits `DeleteUnconfirmed`, reconnect
+and check the recorder's listing before deciding what to do next. A failed
+or interrupted download is not a reason to delete the original.
+
+The device tests confirmed that a deleted recording disappeared from the
+listing. They did not establish whether either recorder has a recoverable trash.
+Treat deletion as permanent. See the device results linked above for the scope
+of the tests.
+
 ## What is here
 
 | Folder | Contents |

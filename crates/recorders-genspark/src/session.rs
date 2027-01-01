@@ -652,11 +652,19 @@ impl Session for GensparkSession {
         // Without a CRC-32 of the file, only a complete transfer can vouch for the
         // bytes that an earlier attempt left.
         let kept = recording.crc32.map_or(0, |_| partial.offset());
-        if self.context.can_join()
-            && self.recorder.has_wifi()
-            && partial.total() - kept >= wifi::WORTHWHILE_BYTES
+        let missing = partial.total() - kept;
+        if let Some(hotspot) = self
+            .context
+            .select_transport(
+                operation,
+                recording,
+                missing,
+                self.recorder.has_wifi(),
+                missing >= wifi::WORTHWHILE_BYTES,
+            )
+            .await?
         {
-            self.fetch_over_wifi(number, recording, partial, operation)
+            self.fetch_over_wifi(number, recording, partial, operation, hotspot)
                 .await?;
             if partial.is_complete() {
                 return Ok(());
