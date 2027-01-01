@@ -1,2 +1,4 @@
 [bindings.swift.rename]
 ToySimulator = "RecordersToySimulator"
+TransportSelector = "RecordersTransportSelector"
+WifiTransport = "RecordersWifiTransport"

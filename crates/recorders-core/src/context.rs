@@ -13,17 +13,20 @@ use futures_lite::future::or;
 
 use crate::{
     Bluetooth, Clock, Event, GattProfile, Hotspot, HotspotAccess, Operation, Peripheral,
-    PlatformError, RecorderError, Result, WriteKind, events::EventQueue, lock,
+    PlatformError, RecorderError, Recording, Result, TransportSelector, WriteKind,
+    events::EventQueue, lock,
 };
 
 /// The longest that one write, read, or disconnect may take.
 const LINK_LIMIT: Duration = Duration::from_secs(10);
+const SELECT_LIMIT: Duration = Duration::from_secs(30);
 /// The longest that returning to the previous network may take.
 const LEAVE_LIMIT: Duration = Duration::from_secs(30);
 
 struct Inner {
     bluetooth: Arc<dyn Bluetooth>,
     hotspot: Option<Arc<dyn Hotspot>>,
+    transport_selector: Option<Arc<dyn TransportSelector>>,
     clock: Arc<dyn Clock>,
     events: Arc<EventQueue>,
     open: Mutex<Option<Arc<dyn Peripheral>>>,
@@ -33,20 +36,26 @@ struct Inner {
 }
 
 /// The right to change the network, which all connections of a client share.
-struct Joined(Arc<AtomicBool>);
+struct Joined {
+    network: Arc<AtomicBool>,
+    hotspot: Arc<dyn Hotspot>,
+}
 
 impl Joined {
-    fn new(network: &Arc<AtomicBool>) -> Result<Self> {
+    fn new(network: &Arc<AtomicBool>, hotspot: Arc<dyn Hotspot>) -> Result<Self> {
         if network.swap(true, Ordering::AcqRel) {
             return Err(RecorderError::Busy);
         }
-        Ok(Self(network.clone()))
+        Ok(Self {
+            network: network.clone(),
+            hotspot,
+        })
     }
 }
 
 impl Drop for Joined {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
+        self.network.store(false, Ordering::Release);
     }
 }
 
@@ -60,6 +69,7 @@ impl Context {
     pub(crate) fn new(
         bluetooth: Arc<dyn Bluetooth>,
         hotspot: Option<Arc<dyn Hotspot>>,
+        transport_selector: Option<Arc<dyn TransportSelector>>,
         network: Arc<AtomicBool>,
         clock: Arc<dyn Clock>,
         events: Arc<EventQueue>,
@@ -67,6 +77,7 @@ impl Context {
         Self(Arc::new(Inner {
             bluetooth,
             hotspot,
+            transport_selector,
             network,
             clock,
             events,
@@ -185,8 +196,60 @@ impl Context {
     /// Whether the platform can join a recorder's Wi-Fi network now. It cannot
     /// while another connection of the client uses one.
     pub fn can_join(&self) -> bool {
-        self.0.hotspot.is_some()
-            && (lock(&self.0.joined).is_some() || !self.0.network.load(Ordering::Acquire))
+        self.0.hotspot.is_some() && self.network_available()
+    }
+
+    fn network_available(&self) -> bool {
+        lock(&self.0.joined).is_some() || !self.0.network.load(Ordering::Acquire)
+    }
+
+    /// Chooses Bluetooth or a hotspot for a transfer. Without an application
+    /// selector, Wi-Fi requires recorder support, the driver's preference,
+    /// and an available default hotspot.
+    pub async fn select_transport(
+        &self,
+        operation: &Operation,
+        recording: &Recording,
+        remaining_bytes: u64,
+        wifi_supported: bool,
+        prefer_wifi: bool,
+    ) -> Result<Option<Arc<dyn Hotspot>>> {
+        operation.check()?;
+        let Some(selector) = &self.0.transport_selector else {
+            return Ok(if wifi_supported && prefer_wifi && self.can_join() {
+                self.0.hotspot.clone()
+            } else {
+                None
+            });
+        };
+        let wifi_available = wifi_supported && self.network_available();
+        let selected = self
+            .limited(operation, SELECT_LIMIT, async {
+                Ok(selector
+                    .select(recording.clone(), remaining_bytes, wifi_available)
+                    .await?)
+            })
+            .await;
+        operation.check()?;
+        let choice = selected.map_err(|error| match error {
+            RecorderError::NoReply => RecorderError::Platform {
+                reason: "transport selection timed out".into(),
+            },
+            error => error,
+        })?;
+        let Some(wifi) = choice else {
+            return Ok(None);
+        };
+
+        if !wifi_supported {
+            return Err(RecorderError::Unsupported {
+                reason: "this recorder does not support Wi-Fi transfers".into(),
+            });
+        }
+        if !self.network_available() {
+            return Err(RecorderError::Busy);
+        }
+        Ok(Some(wifi.0.clone()))
     }
 
     /// Joins a recorder's Wi-Fi network. Fails with `Busy` while another
@@ -202,28 +265,46 @@ impl Context {
                 reason: "this platform cannot join Wi-Fi networks".into(),
             });
         };
+        self.join_with(operation, hotspot.clone(), access, limit)
+            .await
+    }
+
+    /// Joins using the selected adapter. The connection keeps the adapter
+    /// for [`leave`](Self::leave), including after a failed or cancelled join.
+    pub async fn join_with(
+        &self,
+        operation: &Operation,
+        hotspot: Arc<dyn Hotspot>,
+        access: HotspotAccess,
+        limit: Duration,
+    ) -> Result<()> {
         operation.check()?;
         {
             let mut joined = lock(&self.0.joined);
-            if joined.is_none() {
-                *joined = Some(Joined::new(&self.0.network)?);
+            match joined.as_ref() {
+                Some(current) if !Arc::ptr_eq(&current.hotspot, &hotspot) => {
+                    return Err(RecorderError::Busy);
+                }
+                Some(_) => {}
+                None => *joined = Some(Joined::new(&self.0.network, hotspot.clone())?),
             }
         }
         let join = async { Ok(hotspot.join(Arc::new(access)).await?) };
         self.limited(operation, limit, join).await
     }
 
-    /// Returns to the previous network after a [`join`](Self::join).
+    /// Returns to the previous network after a [`join`](Self::join) or
+    /// [`join_with`](Self::join_with).
     ///
     /// A failure does not fail the operation. The core reports it to the
     /// application.
     pub async fn leave(&self) {
-        let Some(hotspot) = &self.0.hotspot else {
+        let hotspot = lock(&self.0.joined)
+            .as_ref()
+            .map(|joined| joined.hotspot.clone());
+        let Some(hotspot) = hotspot else {
             return;
         };
-        if lock(&self.0.joined).is_none() {
-            return;
-        }
         let leave = async { Ok(hotspot.leave().await?) };
         let left = self
             .limited(&Operation::default(), LEAVE_LIMIT, leave)
@@ -374,6 +455,7 @@ mod tests {
             Context::new(
                 Arc::new(Radio),
                 Some(networks.clone()),
+                None,
                 Arc::clone(&network),
                 Arc::new(SystemClock::default()),
                 Arc::default(),

@@ -777,3 +777,95 @@ fn nothing_that_an_application_sees_contains_the_password() {
         }
     });
 }
+
+#[test]
+fn cancelled_and_failed_selection_leave_the_recorder_ready_for_retry() {
+    use recorders_core::{Hotspot, PlatformError, TransportSelector, WifiTransport};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Selector {
+        attempts: AtomicUsize,
+        cancel: Arc<CancelToken>,
+        hotspot: Arc<dyn Hotspot>,
+    }
+
+    #[recorders_core::async_trait]
+    impl TransportSelector for Selector {
+        async fn select(
+            &self,
+            _: Recording,
+            _: u64,
+            _: bool,
+        ) -> Result<Option<Arc<WifiTransport>>, PlatformError> {
+            match self.attempts.fetch_add(1, Ordering::Relaxed) {
+                0 => {
+                    self.cancel.cancel();
+                    std::future::pending().await
+                }
+                1 => Err(PlatformError::PermissionDenied {
+                    reason: "Wi-Fi access denied".into(),
+                }),
+                _ => Ok(Some(WifiTransport::new(self.hotspot.clone()))),
+            }
+        }
+    }
+
+    block_on(async {
+        let mut bench = bench().await;
+        let token = CancelToken::new();
+        bench.client = bench.client.with_transport_selector(Arc::new(Selector {
+            attempts: AtomicUsize::new(0),
+            cancel: token.clone(),
+            hotspot: Arc::new(bench.air.clone()),
+        }));
+        let recorder = bench.connected().await;
+        let recording = listed(&recorder).await;
+        let cancelled = recorder
+            .with_cancel(token)
+            .download(recording.clone(), bench.path())
+            .await;
+        assert!(matches!(cancelled, Err(RecorderError::Cancelled)));
+        let failed = recorder.download(recording.clone(), bench.path()).await;
+        assert!(matches!(
+            failed,
+            Err(RecorderError::PermissionDenied { .. })
+        ));
+        assert!(bench.starts().is_empty());
+        assert_eq!(leaves(&bench), 0);
+        let download = recorder.download(recording, bench.path()).await.unwrap();
+        assert_playable(&download);
+        assert!(!ranges(&bench).is_empty());
+        assert_restored(&bench);
+    });
+}
+
+#[test]
+fn an_unresponsive_selector_does_not_end_the_connection() {
+    use recorders_core::{PlatformError, TransportSelector, WifiTransport};
+
+    struct Pending;
+
+    #[recorders_core::async_trait]
+    impl TransportSelector for Pending {
+        async fn select(
+            &self,
+            _: Recording,
+            _: u64,
+            _: bool,
+        ) -> Result<Option<Arc<WifiTransport>>, PlatformError> {
+            std::future::pending().await
+        }
+    }
+
+    block_on(async {
+        let mut bench = simulated_time().await;
+        bench.client = bench.client.with_transport_selector(Arc::new(Pending));
+        let recorder = bench.connected().await;
+        let recording = listed(&recorder).await;
+        let result = recorder.download(recording.clone(), bench.path()).await;
+        assert!(matches!(result, Err(RecorderError::Platform { .. })));
+        assert_eq!(listed(&recorder).await, recording);
+        assert!(bench.starts().is_empty());
+        assert_eq!(leaves(&bench), 0);
+    });
+}

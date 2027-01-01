@@ -36,11 +36,26 @@ async fn copy_everything(
   for your application, which `GensparkRecorder::owner_id` returns. Use one
   directory for each owner.
 - **Files.** A download is an Ogg Opus file that common players open.
-- **Wi-Fi.** With a `Hotspot`, a download of 750,000 bytes or more uses the
+- **Wi-Fi.** By default, a client with a `Hotspot` transfers files of 750,000 bytes or more over the
   recorder's own access point and interrupts the network of the computer or
   phone. A smaller one is faster over Bluetooth.
 - **More features.** `genspark_recorder` gives access to live audio, the
   quality setting, formatting, unbinding, and the factory reset.
+
+Use `RecorderClient::with_transport_selector` to override the size threshold for each transfer.
+
+## Deleting recordings
+
+For sync, we recommend calling `recorder.delete(download.copy()).await` once
+the checked file is durably saved. A download never deletes automatically.
+Keep a separate backup for important recordings. If a download
+fails, keep the original and try again. If deletion returns `UnknownOutcome`
+or emits `DeleteUnconfirmed`, reconnect and check the listing before taking
+further action. The device test confirmed removal from the listing, but did not
+establish a recoverable trash. Treat deletion as permanent.
+
+The observed recording format is plain Opus packets. The driver normally
+converts them to Ogg Opus. Protect the downloaded file as sensitive audio.
 
 The feature `uniffi` exports the API to Swift and Kotlin. The
 [protocol](https://github.com/hyperlapse122/recorders/blob/main/docs/genspark/protocol.md)

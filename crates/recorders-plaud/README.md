@@ -36,9 +36,25 @@ A Note Pro answers only its owner, and encrypts recordings for the owner's key. 
 
 ## Wi-Fi
 
-With a `Hotspot`, a download of 2.6 MB or more (about ten minutes of audio) uses the recorder's access point and interrupts the network of the computer or phone. A recording of 42 minutes then took 23 to 32 seconds instead of 147 on a computer. When Wi-Fi fails, the download continues over Bluetooth.
+By default, a client with a `Hotspot` transfers files of 2.6 MB or more (about ten minutes of audio) over the recorder's access point and interrupts the network of the computer or phone. A recording of 42 minutes then took 23 to 32 seconds instead of 147 on a computer. When Wi-Fi fails, the download continues over Bluetooth.
 
 The recorder connects to TCP port 8081 of the computer or phone, so a firewall must let it in. When another program uses that port, the download stays on Bluetooth.
+
+Use `RecorderClient::with_transport_selector` to override the size threshold for each transfer.
+
+## Deleting recordings
+
+For sync, we recommend calling `recorder.delete(download.copy()).await` once
+the checked file is durably saved. A download never deletes automatically.
+Keep a separate backup for important recordings. If a download
+fails, keep the original and try again. If deletion returns `UnknownOutcome`
+or emits `DeleteUnconfirmed`, reconnect and check the listing before taking
+further action. The device test confirmed removal from the listing, but did not
+establish a recoverable trash. Treat deletion as permanent.
+
+Users report a warning indicator for recordings outside the trash. The device
+tests did not verify this indicator. The recorder encrypts its source file, but the download is a decrypted Ogg
+Opus file. Protect the downloaded file as sensitive audio.
 
 ## Build
 

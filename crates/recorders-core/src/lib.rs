@@ -46,7 +46,7 @@ pub use operation::Operation;
 pub use partial::Partial;
 pub use platform::{
     Advertisement, Bluetooth, GattProfile, Hotspot, HotspotAccess, ManufacturerData, Peripheral,
-    WriteKind,
+    TransportSelector, WifiTransport, WriteKind,
 };
 pub use recorder::Recorder;
 pub use worker::Load;

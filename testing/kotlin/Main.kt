@@ -85,7 +85,11 @@ suspend fun failure(body: suspend () -> Unit): Exception? =
     try { body(); null } catch (error: RecorderException) { error }
 
 suspend fun connect(air: Air, wifi: Boolean): Recorder {
-    val client = RecorderClient(air, if (wifi) air else null, listOf(toyDriver("1234")))
+    val base = RecorderClient(air, null, listOf(toyDriver("1234")))
+    val client = if (wifi) base.withTransportSelector(object : TransportSelector {
+        override suspend fun select(recording: Recording, remainingBytes: ULong, wifiAvailable: Boolean) =
+            if (wifiAvailable) WifiTransport(air) else null
+    }) else base
     val found = client.discover(java.time.Duration.ofMillis(10))
     return client.connect(found[0], IfUnregistered.FAIL)
 }

@@ -8,6 +8,7 @@ use std::{
     future::Future,
     net::{Ipv4Addr, TcpListener, TcpStream},
     pin::pin,
+    sync::Arc,
     time::Duration,
 };
 
@@ -17,7 +18,7 @@ use async_tungstenite::{
     tungstenite::{Message, protocol::WebSocketConfig},
 };
 use futures_lite::{StreamExt, future::or};
-use recorders_core::{HotspotAccess, Operation, Partial, RecorderError, Result};
+use recorders_core::{Hotspot, HotspotAccess, Operation, Partial, RecorderError, Result};
 use serde_json::{Value, json};
 
 use crate::{
@@ -167,6 +168,7 @@ impl PlaudSession {
         id: u32,
         partial: &mut Partial,
         operation: &Operation,
+        hotspot: Arc<dyn Hotspot>,
     ) -> Result<()> {
         self.finish_live(operation).await?;
         operation.check()?;
@@ -179,7 +181,7 @@ impl PlaudSession {
             operation,
             has_bluetooth: true,
         };
-        let result = visit.transfer(id, partial).await;
+        let result = visit.transfer(id, partial, hotspot).await;
         visit.switch_off().await;
         visit.session.context.leave().await;
         visit.wait_until_off().await;
@@ -229,7 +231,12 @@ impl PlaudSession {
 }
 
 impl Visit<'_> {
-    async fn transfer(&mut self, id: u32, partial: &mut Partial) -> Result<()> {
+    async fn transfer(
+        &mut self,
+        id: u32,
+        partial: &mut Partial,
+        hotspot: Arc<dyn Hotspot>,
+    ) -> Result<()> {
         let password = password()?;
         self.switch_on(&password).await?;
 
@@ -237,7 +244,7 @@ impl Visit<'_> {
         let access =
             HotspotAccess::new(format!("Plaud{suffix}"), String::from_utf8_lossy(&password));
         let context = self.session.context.clone();
-        let join = context.join(self.operation, access, JOIN_LIMIT);
+        let join = context.join_with(self.operation, hotspot, access, JOIN_LIMIT);
         self.beside_bluetooth(JOIN_LIMIT, join).await?;
 
         let mut channel = self.connect().await?;
