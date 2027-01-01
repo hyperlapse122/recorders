@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/hyperlapse122/recorders/compare/v0.1.3...v0.1.4) - 2027-01-01
+
+### Added
+
+- *(core)* let consumers select a transport for each recording transfer ([#20](https://github.com/hyperlapse122/recorders/pull/20))
+- *(recorders)* expose verified source digests and maintenance capabilities ([#18](https://github.com/hyperlapse122/recorders/pull/18))
+- add Rust crates for AI voice recorders ([#1](https://github.com/hyperlapse122/recorders/pull/1))
+
 ## [0.1.3](https://github.com/hyperlapse122/recorders/compare/v0.1.2...v0.1.3) - 2027-01-01
 
 ### Added
