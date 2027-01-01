@@ -123,6 +123,10 @@ impl Recorder {
 
     /// Copies a recording into an existing directory and verifies it.
     ///
+    /// For sync, call [`Self::delete`] with [`Download::copy`] only after the
+    /// destination confirms durable storage. Downloading never deletes the
+    /// original. Handle deletion errors separately from a failed download.
+    ///
     /// Follow it with [`Event::DownloadProgress`]. A cancelled or failed
     /// download keeps its partial file, and the next call resumes it. Transfers
     /// nothing when an earlier call, also of another process, left an intact
