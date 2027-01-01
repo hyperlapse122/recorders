@@ -805,6 +805,7 @@ fn cancelled_and_failed_selection_leave_the_recorder_ready_for_retry() {
                 1 => Err(PlatformError::PermissionDenied {
                     reason: "Wi-Fi access denied".into(),
                 }),
+                2 => Err(PlatformError::Disconnected),
                 _ => Ok(Some(WifiTransport::new(self.hotspot.clone()))),
             }
         }
@@ -830,6 +831,11 @@ fn cancelled_and_failed_selection_leave_the_recorder_ready_for_retry() {
             failed,
             Err(RecorderError::PermissionDenied { .. })
         ));
+        let offline = recorder.download(recording.clone(), bench.path()).await;
+        assert!(
+            matches!(offline, Err(RecorderError::Platform { .. })),
+            "{offline:?}"
+        );
         assert!(bench.starts().is_empty());
         assert_eq!(leaves(&bench), 0);
         let download = recorder.download(recording, bench.path()).await.unwrap();

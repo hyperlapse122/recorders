@@ -193,6 +193,8 @@ pub trait TransportSelector: Send + Sync {
     /// `wifi_available` means the recorder supports Wi-Fi and the client's
     /// network is free to use at the time of the call. The adapter should
     /// join the network only when the core calls [`Hotspot::join`].
+    /// A selector error stops this download. [`PlatformError::Disconnected`]
+    /// refers to the adapter and leaves the recorder connection open.
     async fn select(
         &self,
         recording: Recording,

@@ -225,9 +225,15 @@ impl Context {
         let wifi_available = wifi_supported && self.network_available();
         let selected = self
             .limited(operation, SELECT_LIMIT, async {
-                Ok(selector
+                selector
                     .select(recording.clone(), remaining_bytes, wifi_available)
-                    .await?)
+                    .await
+                    .map_err(|error| match error {
+                        PlatformError::Disconnected => RecorderError::Platform {
+                            reason: "the adapter disconnected during transport selection".into(),
+                        },
+                        other => other.into(),
+                    })
             })
             .await;
         operation.check()?;
