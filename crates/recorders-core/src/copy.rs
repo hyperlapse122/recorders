@@ -374,7 +374,7 @@ pub(crate) async fn download_all(
     for ((recording, files), result) in wanted.into_iter().zip(results) {
         let result = match result {
             Some(result) => result,
-            None => finish(session, operation, serial, &recording, &files, directory),
+            None => finish(session, operation, serial, &recording, &files),
         };
         match result {
             Err(error) if error.stops_download() => return Err(error),
@@ -391,7 +391,6 @@ fn finish(
     serial: &str,
     recording: &Recording,
     files: &Files,
-    directory: &Path,
 ) -> Result<VerifiedCopy> {
     let partial_path = files.temporary("partial");
     let output = files.temporary("unverified");
@@ -421,9 +420,11 @@ fn finish(
         .and_then(|()| fs::rename(&output, &path))
         .map_err(storage)?;
     #[cfg(unix)]
-    File::open(directory)
-        .and_then(|directory| directory.sync_all())
-        .map_err(storage)?;
+    if let Some(directory) = path.parent() {
+        File::open(directory)
+            .and_then(|directory| directory.sync_all())
+            .map_err(storage)?;
+    }
     remove(&partial_path)?;
     VerifiedCopy::new(
         recording.clone(),
