@@ -26,13 +26,14 @@ for lock in "${locks[@]}"; do
     '. + [{path: $path, contents: ($text | @base64)}]' <<<"$additions")
 done
 # The API refuses the commit when the branch has moved.
-jq --null-input --arg repository "$GITHUB_REPOSITORY" --arg branch "$branch" \
-  --arg head "$(git rev-parse HEAD)" --argjson additions "$additions" '{
+# The files go through stdin: Linux limits an argument to 128 KiB.
+jq --arg repository "$GITHUB_REPOSITORY" --arg branch "$branch" \
+  --arg head "$(git rev-parse HEAD)" '{
     query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",
     variables: { input: {
       branch: { repositoryNameWithOwner: $repository, branchName: $branch },
       message: { headline: "chore: update the lock files of the examples and tests" },
       expectedHeadOid: $head,
-      fileChanges: { additions: $additions }
+      fileChanges: { additions: . }
     } }
-  }' | gh api graphql --input - --jq .data.createCommitOnBranch.commit.url
+  }' <<<"$additions" | gh api graphql --input - --jq .data.createCommitOnBranch.commit.url
