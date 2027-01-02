@@ -30,7 +30,7 @@ Do not add manufacturer firmware, application packages, keys, serial numbers, ac
 
 ## Release
 
-All crates share one version. The release workflow keeps a pull request open with the next version and the changelog. Merging it publishes the crates to crates.io, creates a tag such as `v0.1.0`, and creates the GitHub release with the changelog. Do not create version tags by hand.
+All crates share one version. The release workflow keeps a pull request open with the next version and the changelog. It also updates the lock files of `examples/bindings` and `testing/app` there. Merging it publishes the crates to crates.io, creates a tag such as `v0.1.0`, and creates the GitHub release with the changelog. Do not create version tags by hand.
 
 Versions follow [Semantic Versioning as Cargo reads it](https://doc.rust-lang.org/cargo/reference/semver.html):
 
