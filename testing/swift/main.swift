@@ -90,6 +90,12 @@ func bluetooth() async throws {
   let requests = air.simulator.log().filter { $0.hasPrefix("GET") }
   check(size == 60_000 && requests.count == 2, "the download resumes: \(requests)")
 
+  let recordings = try await recorder.recordings()
+  let outcomes = try await recorder.downloadAll(
+    recordings: recordings, directory: try emptyDirectory())
+  let copied = try outcomes.map { try $0.download().copy().recording() }
+  check(copied == recordings && copied.count == 3, "one call downloads several recordings")
+
   let delete = Task {
     try await recorder.cancellable { try await $0.delete(copy: download.copy()) }
   }

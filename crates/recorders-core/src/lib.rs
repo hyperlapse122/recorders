@@ -27,6 +27,7 @@ mod model;
 mod operation;
 mod partial;
 mod platform;
+mod queue;
 mod recorder;
 mod worker;
 
@@ -35,7 +36,7 @@ pub use cancel::CancelToken;
 pub use client::RecorderClient;
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use context::{Context, Link};
-pub use copy::{Download, SourceDigest, VerifiedCopy};
+pub use copy::{Download, DownloadOutcome, SourceDigest, VerifiedCopy};
 pub use driver::{DeviceDriver, Driver, Identity, Session};
 pub use error::{PlatformError, RecorderError, Result};
 pub use maintenance::{MaintenanceCapabilities, MaintenanceSupport};
@@ -48,6 +49,7 @@ pub use platform::{
     Advertisement, Bluetooth, GattProfile, Hotspot, HotspotAccess, ManufacturerData, Peripheral,
     TransportSelector, WifiTransport, WriteKind,
 };
+pub use queue::FetchQueue;
 pub use recorder::Recorder;
 pub use worker::Load;
 

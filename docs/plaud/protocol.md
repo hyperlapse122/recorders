@@ -214,7 +214,7 @@ Each message in either direction is one binary WebSocket message. It is the AES-
 | 11 | To the recorder | `uid`, `start`, `single`. The answer has `uid`, `status`, `count`, `offset`, and the entries of a [recording list](#recording-list) as data. The driver does not use it |
 | 12 | To the recorder | `session` with the recording id, `scene` 1, `start` and `end` offsets. The answer has `status`: 0, or 10 for an unknown recording |
 | 13 | From the recorder | `session`, `offset`, `length`, and `last`, which is 1 in the final packet. The data has up to 8,624 bytes |
-| 15 | To the recorder | `session`, `scene`. Stops a transfer. The driver closes the connection instead, which worked as well |
+| 15 | To the recorder | `session`, `scene`. Stops a transfer. The next command 12 on the same connection worked. The driver closes the connection instead, which worked as well |
 | 0 | From the recorder | `cmd` and `code`, for a command that it refuses |
 
 ### Transfer
@@ -226,7 +226,9 @@ The bytes are the same encrypted file as over Bluetooth, and a transfer can star
 | Speed | 65 to 83 KB/s | about 1.7 MB/s |
 | Time before the first byte | under 1 second | 12 to 23 seconds, most of it for joining. The longest join on a Mac took 28 |
 
-The driver uses Wi-Fi from 2.6 MB of missing bytes, which is about ten minutes of audio, when the application supplied a `Hotspot`. Whenever Wi-Fi fails, the driver turns the access point off, leaves the network, and continues over Bluetooth from the last byte. If a recording has started in the meantime, it reports `Busy`, because Bluetooth carries no file then. If port 8081 is taken, the driver uses Bluetooth and does not touch the network.
+One connection carries several recordings, one command 12 after the other. Each further small one took about 0.15 seconds. The connection also survived 12 seconds without a command, apart from the heartbeats. After the connection was closed, the recorder opened a new one on the same network within 3 seconds. `download_all` uses this: it turns the access point on once and sends one command 12 for each recording. When Wi-Fi fails, Bluetooth copies the rest of the current recording and all later ones.
+
+The driver uses Wi-Fi for a recording of any size when the application supplied a `Hotspot`. Whenever Wi-Fi fails, the driver turns the access point off, leaves the network, and continues over Bluetooth from the last byte. If a recording has started in the meantime, it reports `Busy`, because Bluetooth carries no file then. If port 8081 is taken, the driver uses Bluetooth and does not touch the network.
 
 ## Events
 

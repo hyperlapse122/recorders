@@ -189,7 +189,9 @@ impl WifiTransport {
 pub trait TransportSelector: Send + Sync {
     /// Return `None` for Bluetooth, or a Wi-Fi transport to override the size threshold.
     ///
-    /// `remaining_bytes` is the number of bytes the driver still needs.
+    /// `remaining_bytes` is the number of bytes the driver still needs. A driver
+    /// that copies several recordings over one connection asks once. It then
+    /// passes the first recording and the missing bytes of all.
     /// `wifi_available` means the recorder supports Wi-Fi and the client's
     /// network is free to use at the time of the call. The adapter should
     /// join the network only when the core calls [`Hotspot::join`].

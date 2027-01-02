@@ -9,8 +9,9 @@ use std::{
 use futures_lite::future::or;
 
 use crate::{
-    CancelToken, DiscoveredRecorder, Download, Event, Load, Operation, Phase, RecorderError,
-    Recording, Result, Session, Status, VerifiedCopy, cancel::cancelled, copy, worker::Shared,
+    CancelToken, DiscoveredRecorder, Download, DownloadOutcome, Event, Load, Operation, Phase,
+    RecorderError, Recording, Result, Session, Status, VerifiedCopy, cancel::cancelled, copy,
+    worker::Shared,
 };
 
 /// A connected recorder. Dropping the last reference disconnects it.
@@ -132,6 +133,27 @@ impl Recorder {
     /// nothing when an earlier call, also of another process, left an intact
     /// copy in the directory under its original name.
     pub async fn download(&self, recording: Recording, directory: String) -> Result<Arc<Download>> {
+        let outcomes = self.download_all(vec![recording], directory).await?;
+        let outcome = outcomes.first().ok_or(RecorderError::RecordingChanged)?;
+        outcome.download()
+    }
+
+    /// Copies several recordings into an existing directory and verifies them.
+    ///
+    /// Each one is treated as by [`Self::download`]. A driver can use a single
+    /// Wi-Fi connection for all of them, which saves joining the recorder's
+    /// network again for each.
+    ///
+    /// Returns one outcome for each recording, in order, and only one for a
+    /// recording that is listed twice. A recording that fails does not stop the
+    /// others. The call itself fails when it is cancelled, when the connection
+    /// ends, or when nothing could start. Finished files then stay in the
+    /// directory, and the next call returns them without a transfer.
+    pub async fn download_all(
+        &self,
+        recordings: Vec<Recording>,
+        directory: String,
+    ) -> Result<Vec<Arc<DownloadOutcome>>> {
         let serial = self.serial.clone();
         let directory = PathBuf::from(directory);
         self.connection
@@ -141,15 +163,22 @@ impl Recorder {
                 self.cancel.clone(),
                 async move |session, context, operation| {
                     context.take_not_restored();
-                    let copied =
-                        copy::download(session, context, operation, &serial, recording, &directory)
-                            .await;
+                    let copied = copy::download_all(
+                        session, context, operation, &serial, recordings, &directory,
+                    )
+                    .await;
                     context.leave().await;
-                    let copy = copied?;
-                    Ok(Arc::new(Download {
-                        copy: Arc::new(copy),
-                        network_not_restored: context.take_not_restored(),
-                    }))
+                    let network_not_restored = context.take_not_restored();
+                    let outcome = |(recording, copy): (Recording, Result<VerifiedCopy>)| {
+                        let result = copy.map(|copy| {
+                            Arc::new(Download {
+                                copy: Arc::new(copy),
+                                network_not_restored: network_not_restored.clone(),
+                            })
+                        });
+                        Arc::new(DownloadOutcome { recording, result })
+                    };
+                    Ok(copied?.into_iter().map(outcome).collect())
                 },
             )
             .await

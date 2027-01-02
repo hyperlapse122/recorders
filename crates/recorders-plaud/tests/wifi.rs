@@ -17,8 +17,8 @@ use common::{Bench, block_on, event};
 use futures_lite::future::{or, zip};
 use plaud_simulator::{CommandFault, FileFault, Options, WifiFault};
 use recorders_core::{
-    CancelToken, Clock, Download, Event, ManualClock, Phase, Recorder, RecorderError, Recording,
-    SystemClock,
+    CancelToken, Clock, Download, DownloadOutcome, Event, ManualClock, Phase, Recorder,
+    RecorderError, Recording, SystemClock,
 };
 use recorders_plaud::testing::silence;
 
@@ -125,20 +125,151 @@ fn a_large_recording_uses_wifi() {
 }
 
 #[test]
-fn bluetooth_is_enough_for_a_small_recording_or_without_a_way_to_join() {
+fn a_small_recording_uses_wifi_too() {
     block_on(async {
-        // The recordings of a default recorder last two minutes at most.
-        let clock = Arc::new(ManualClock::default());
-        let small = Bench::with_wifi(Options::default(), clock).await;
+        let options = Options {
+            recordings: vec![(1_789_910_000, Duration::from_secs(1))],
+            ..options()
+        };
+        let bench = Bench::with_wifi(options, Arc::new(SystemClock::default())).await;
+        let recorder = bench.connected().await;
+        let recording = listed(&recorder).await;
+        let bytes = recording.bytes as u32;
+        let download = recorder.download(recording, bench.path()).await.unwrap();
+        assert!(std::fs::read(download.copy().path()).unwrap() == silence(50));
+        assert_eq!(ranges(&bench), [(0, bytes)]);
+        assert!(bench.starts().is_empty());
+        assert_restored(&bench);
+    });
+}
+
+/// A bench that lists recordings of these lengths in this order, in real time.
+async fn bench_with(seconds: &[usize]) -> Bench {
+    let recording = |(index, seconds): (usize, &usize)| {
+        // The driver lists the newest one first.
+        let id = 1_789_910_000 - 10_000 * index as u32;
+        (id, Duration::from_secs(*seconds as u64))
+    };
+    let options = Options {
+        recordings: seconds.iter().enumerate().map(recording).collect(),
+        ..options()
+    };
+    Bench::with_wifi(options, Arc::new(SystemClock::default())).await
+}
+
+/// The copies last this long, in this order.
+#[track_caller]
+fn assert_all_playable(outcomes: &[Arc<DownloadOutcome>], seconds: &[usize]) {
+    assert_eq!(outcomes.len(), seconds.len());
+    for (outcome, seconds) in outcomes.iter().zip(seconds) {
+        let copy = outcome.download().unwrap().copy();
+        assert!(std::fs::read(copy.path()).unwrap() == silence(seconds * 50));
+    }
+}
+
+#[test]
+fn several_recordings_share_one_visit() {
+    use recorders_core::{Hotspot, PlatformError, TransportSelector, WifiTransport};
+    use std::sync::Mutex;
+
+    struct Selector {
+        asked: Mutex<Vec<(String, u64)>>,
+        hotspot: Arc<dyn Hotspot>,
+    }
+
+    #[recorders_core::async_trait]
+    impl TransportSelector for Selector {
+        async fn select(
+            &self,
+            recording: Recording,
+            remaining_bytes: u64,
+            _: bool,
+        ) -> Result<Option<Arc<WifiTransport>>, PlatformError> {
+            let asked = (recording.id, remaining_bytes);
+            self.asked.lock().unwrap().push(asked);
+            Ok(Some(WifiTransport::new(self.hotspot.clone())))
+        }
+    }
+
+    block_on(async {
+        let mut bench = bench_with(&[1, 60, 2]).await;
+        let selector = Arc::new(Selector {
+            asked: Mutex::default(),
+            hotspot: Arc::new(bench.air.clone()),
+        });
+        bench.client = bench.client.with_transport_selector(selector.clone());
+        let recorder = bench.connected().await;
+        let recordings = recorder.recordings().await.unwrap();
+        let outcomes = recorder.download_all(recordings.clone(), bench.path());
+        assert_all_playable(&outcomes.await.unwrap(), &[1, 60, 2]);
+
+        let whole = |recording: &Recording| (0, recording.bytes as u32);
+        let expected: Vec<_> = recordings.iter().map(whole).collect();
+        assert_eq!(ranges(&bench), expected);
+        assert!(bench.starts().is_empty());
+        assert_eq!(bench.count(10), 1, "one access point");
+        assert_restored(&bench);
+        let total = recordings.iter().map(|recording| recording.bytes).sum();
+        let asked = selector.asked.lock().unwrap().clone();
+        assert_eq!(asked, [(recordings[0].id.clone(), total)]);
+        recorder.status().await.unwrap();
+    });
+}
+
+#[test]
+fn bluetooth_continues_with_all_recordings_that_wifi_left() {
+    block_on(async {
+        let bench = bench_with(&[1, SECONDS, 2]).await;
+        let recorder = bench.connected().await;
+        let recordings = recorder.recordings().await.unwrap();
+        let kept = PARTS - 20;
+        // The first recording is a single part.
+        fail(&bench, 1 + kept, WifiFault::Disconnect);
+        let outcomes = recorder.download_all(recordings.clone(), bench.path());
+        assert_all_playable(&outcomes.await.unwrap(), &[1, SECONDS, 2]);
+        assert_eq!(ranges(&bench).len(), 2);
+        assert_eq!(bench.starts(), [(kept * PART) as u32, 0]);
+        assert_restored(&bench);
+    });
+}
+
+#[test]
+fn several_cancelled_downloads_continue_where_they_stopped() {
+    block_on(async {
+        let bench = bench_with(&[1, SECONDS, 2]).await;
+        let recorder = bench.connected().await;
+        let recordings = recorder.recordings().await.unwrap();
+        fail(&bench, 1 + 50, WifiFault::Stall);
+        let token = CancelToken::new();
+        let cancellable = recorder.with_cancel(token.clone());
+        let cancel = async {
+            progress(&recorder, 50).await;
+            token.cancel();
+            std::future::pending().await
+        };
+        let downloads = cancellable.download_all(recordings.clone(), bench.path());
+        let error = or(downloads, cancel).await.unwrap_err();
+        assert_eq!(error, RecorderError::Cancelled);
+        assert_restored(&bench);
+
+        let outcomes = recorder.download_all(recordings.clone(), bench.path());
+        assert_all_playable(&outcomes.await.unwrap(), &[1, SECONDS, 2]);
+        let [first, second, third] = [0, 1, 2].map(|index| recordings[index].bytes as u32);
+        let offset = (50 * PART) as u32;
+        let expected = [(0, first), (0, second), (offset, second), (0, third)];
+        assert_eq!(ranges(&bench), expected);
+        assert!(bench.starts().is_empty());
+    });
+}
+
+#[test]
+fn bluetooth_is_used_without_a_way_to_join() {
+    block_on(async {
         let without = Bench::new(options()).await;
         let occupied = simulated_time().await;
         let port = occupied.air.network(|network| network.port);
         let _other_program = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).unwrap();
-        for (bench, case) in [
-            (small, "small"),
-            (without, "no hotspot"),
-            (occupied, "the port is in use"),
-        ] {
+        for (bench, case) in [(without, "no hotspot"), (occupied, "the port is in use")] {
             let recorder = bench.connected().await;
             let recording = listed(&recorder).await;
             recorder.download(recording, bench.path()).await.unwrap();
@@ -248,8 +379,7 @@ fn a_partial_file_from_bluetooth_continues_over_wifi() {
 #[test]
 fn a_cancelled_transfer_leaves_everything_usable_and_continues() {
     block_on(async {
-        // The rest is large enough for Wi-Fi only in the first case.
-        for (kept, uses_wifi_again) in [(50, true), (PARTS - 20, false)] {
+        for kept in [50, PARTS - 20] {
             let bench = bench().await;
             let recorder = bench.connected().await;
             let recording = listed(&recorder).await;
@@ -274,13 +404,8 @@ fn a_cancelled_transfer_leaves_everything_usable_and_continues() {
             let download = recorder.download(recording, bench.path()).await.unwrap();
             assert_playable(&download);
             let offset = (kept * PART) as u32;
-            if uses_wifi_again {
-                assert_eq!(ranges(&bench), [(0, bytes), (offset, bytes)]);
-                assert!(bench.starts().is_empty());
-            } else {
-                assert_eq!(ranges(&bench), [(0, bytes)]);
-                assert_eq!(bench.starts(), [offset]);
-            }
+            assert_eq!(ranges(&bench), [(0, bytes), (offset, bytes)]);
+            assert!(bench.starts().is_empty());
         }
     });
 }
@@ -568,9 +693,11 @@ fn a_transfer_that_breaks_during_a_recording_waits_for_its_end() {
         assert!(bench.air.with(|recorder, _| recorder.active().is_some()));
 
         recorder.stop().await.unwrap();
+        let bytes = recording.bytes as u32;
         let download = recorder.download(recording, bench.path()).await.unwrap();
         assert_playable(&download);
-        assert_eq!(bench.starts(), [(kept * PART) as u32]);
+        assert_eq!(ranges(&bench), [(0, bytes), ((kept * PART) as u32, bytes)]);
+        assert!(bench.starts().is_empty());
     });
 }
 

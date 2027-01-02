@@ -59,7 +59,7 @@ The API is async and needs no particular runtime.
 
 ### Choose for each transfer
 
-Existing clients keep the drivers' size thresholds. To choose at transfer time,
+Existing clients keep the driver's choice: every recording from a Plaud Note Pro, and large files from a SecondBrain Note. To choose at transfer time,
 call `with_transport_selector` on the client and connect with the returned
 client. You can pass `None` for the constructor's hotspot. The selector supplies
 the Wi-Fi implementation itself, so its adapter handle and other state stay
@@ -107,6 +107,31 @@ the callback. The worker drops the probe after 30 seconds.
 A failed or cancelled probe stops the download before transfer. Once Wi-Fi
 starts, the drivers can still recover over Bluetooth without probing again.
 Retrying a download probes again only if bytes are missing.
+
+## Several recordings
+
+`download_all` copies several recordings in one call. A Plaud recorder sends
+them over one Wi-Fi connection, so the computer or phone joins its network
+once. A Genspark recorder still needs a new Wi-Fi connection for each. Each
+recording has its own outcome, and one failure does not stop the others.
+
+```rust,no_run
+# use recorders::{Recorder, Result};
+# async fn copy_all(recorder: &Recorder, folder: String) -> Result<()> {
+let recordings = recorder.recordings().await?;
+for outcome in recorder.download_all(recordings, folder).await? {
+    match outcome.download() {
+        Ok(download) => println!("{}", download.copy().path()),
+        Err(error) => eprintln!("{}: {error}", outcome.recording().id),
+    }
+}
+# Ok(())
+# }
+```
+
+The call itself fails when you cancel it or when the connection ends. Call it
+again with the same folder: it continues and does not transfer a finished
+recording again.
 
 ## Sync and remove the original
 

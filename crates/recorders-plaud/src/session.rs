@@ -6,8 +6,8 @@ use std::{
 };
 
 use recorders_core::{
-    Battery, Context, DiscoveredRecorder, Event, GattProfile, Link, Operation, Partial, Phase,
-    RecorderError, Recording, Result, Session, Status, Storage, WriteKind, async_trait,
+    Battery, Context, DiscoveredRecorder, Event, FetchQueue, GattProfile, Link, Operation, Partial,
+    Phase, RecorderError, Recording, Result, Session, Status, Storage, WriteKind, async_trait,
 };
 
 use crate::{
@@ -555,6 +555,7 @@ impl Session for PlaudSession {
             .collect())
     }
 
+    /// Transfers over Bluetooth.
     async fn fetch(
         &mut self,
         recording: &Recording,
@@ -562,31 +563,34 @@ impl Session for PlaudSession {
         operation: &Operation,
     ) -> Result<()> {
         let id = number(&recording.id)?;
-        let missing = partial.total() - partial.offset();
-        if let Some(hotspot) = self
-            .context
-            .select_transport(
-                operation,
-                recording,
-                missing,
-                true,
-                missing >= wifi::WORTHWHILE_BYTES,
-            )
-            .await?
-        {
-            self.download_over_wifi(id, partial, operation, hotspot)
-                .await?;
-            if partial.is_complete() {
-                return Ok(());
-            }
-            // Unlike Wi-Fi, Bluetooth carries no file while the recorder records.
-            if self.active().is_some() {
-                return Err(RecorderError::Busy);
-            }
-        }
         self.speed_up(partial.total() - partial.offset(), operation)
             .await?;
         self.download(id, partial, operation).await
+    }
+
+    async fn fetch_all(&mut self, queue: &mut FetchQueue, operation: &Operation) -> Result<()> {
+        let missing = queue.remaining_bytes();
+        let Some((first, _)) = queue.current() else {
+            return Ok(());
+        };
+        let hotspot = self
+            .context
+            .select_transport(operation, first, missing, true, true)
+            .await?;
+        let tried_wifi = hotspot.is_some();
+        if let Some(hotspot) = hotspot {
+            self.download_over_wifi(queue, operation, hotspot).await?;
+        }
+        while let Some((recording, partial)) = queue.current() {
+            // Unlike Wi-Fi, Bluetooth carries no file while the recorder records.
+            let fetched = if tried_wifi && self.active().is_some() {
+                Err(RecorderError::Busy)
+            } else {
+                self.fetch(recording, partial, operation).await
+            };
+            queue.finish(fetched)?;
+        }
+        Ok(())
     }
 
     fn finish(&mut self, _: &Recording, partial: &Path, output: &Path) -> Result<&'static str> {

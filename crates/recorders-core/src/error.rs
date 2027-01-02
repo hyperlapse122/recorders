@@ -93,6 +93,11 @@ impl RecorderError {
             Self::Disconnected { .. } | Self::NoReply | Self::UnknownOutcome
         )
     }
+
+    /// Whether the other recordings of a download cannot go on either.
+    pub(crate) fn stops_download(&self) -> bool {
+        *self == Self::Cancelled || self.ends_connection()
+    }
 }
 
 impl From<PlatformError> for RecorderError {
