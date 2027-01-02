@@ -112,7 +112,8 @@ Retrying a download probes again only if bytes are missing.
 
 `download_all` copies several recordings in one call. A Plaud recorder sends
 them over one Wi-Fi connection, so the computer or phone joins its network
-once. Each recording has its own outcome, and one failure does not stop the
+once. A Genspark recorder still sends them one by one, each with its own
+connection when it uses Wi-Fi. Each recording has its own outcome, and one failure does not stop the
 others.
 
 ```rust,no_run

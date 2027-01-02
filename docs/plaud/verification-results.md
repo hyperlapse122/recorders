@@ -55,7 +55,7 @@ Not tested over Wi-Fi with a physical recorder: Windows, a person who declines t
 
 ### Several recordings in one Wi-Fi connection
 
-January 3, 2027, with one registered Note Pro and a Mac with macOS 27.4 whose only internet connection was Wi-Fi. This was one run of a temporary program that used the driver's code for the access point and the connection. The driver itself does not do this yet.
+January 3, 2027, with one registered Note Pro and a Mac with macOS 27.4 whose only internet connection was Wi-Fi. This was one run of a temporary program that used the driver's code for the access point and the connection.
 
 | Step, in this order, without leaving the network | Observed |
 | --- | --- |
@@ -67,7 +67,19 @@ January 3, 2027, with one registered Note Pro and a Mac with macOS 27.4 whose on
 | Close the connection, accept a new one, and copy the first recording again | The handshake took 2.3 seconds, then the same bytes in 0.06 seconds |
 | Turn the access point off and leave | 1.9 seconds. The Mac returned to its earlier network |
 
-All four files had valid page checksums. The three small ones were identical to copies that the driver made over Bluetooth. Not tested: other systems, and more than four recordings.
+All four files had valid page checksums. The three small ones were identical to copies that the driver made over Bluetooth. 
+On the same day and setup, one run of `Recorder::download_all` with six recordings:
+
+| Step | Observed |
+| --- | --- |
+| The first recording, 5,632 bytes, including the access point and the join | Complete after 26.1 seconds |
+| 13,312 bytes | 0.5 seconds later |
+| 10,728,448 bytes | 12.0 seconds later |
+| 13,312, 16,384, and 16,384 bytes | 0.06, 0.07, and 0.4 seconds later |
+| Return to the earlier network and check all files | 2.4 seconds, so 41.4 seconds for the whole call |
+| Call it again with the same folder | 0.7 seconds, without a transfer |
+
+The five small copies were identical to copies over Bluetooth, which took 1.7 seconds together. The Mac returned to its earlier network. Not tested with `download_all` on a recorder: other systems, a Wi-Fi failure between two recordings, and a cancellation. The simulator covers the last two.
 
 ### Not tested
 
