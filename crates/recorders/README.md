@@ -108,6 +108,31 @@ A failed or cancelled probe stops the download before transfer. Once Wi-Fi
 starts, the drivers can still recover over Bluetooth without probing again.
 Retrying a download probes again only if bytes are missing.
 
+## Several recordings
+
+`download_all` copies several recordings in one call. A Plaud recorder sends
+them over one Wi-Fi connection, so the computer or phone joins its network
+once. Each recording has its own outcome, and one failure does not stop the
+others.
+
+```rust,no_run
+# use recorders::{Recorder, Result};
+# async fn copy_all(recorder: &Recorder, folder: String) -> Result<()> {
+let recordings = recorder.recordings().await?;
+for outcome in recorder.download_all(recordings, folder).await? {
+    match outcome.download() {
+        Ok(download) => println!("{}", download.copy().path()),
+        Err(error) => eprintln!("{}: {error}", outcome.recording().id),
+    }
+}
+# Ok(())
+# }
+```
+
+The call itself fails when you cancel it or when the connection ends. Call it
+again with the same folder: it continues and does not transfer a finished
+recording again.
+
 ## Sync and remove the original
 
 For a sync, we recommend deleting the original after you verify that the

@@ -8,7 +8,7 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-use crate::{Context, Event, Operation, Partial, RecorderError, Recording, Result, Session};
+use crate::{Context, Event, FetchQueue, Operation, RecorderError, Recording, Result, Session};
 
 /// A local SHA-256 digest of the complete source file transferred from a recorder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,7 +24,8 @@ pub struct SourceDigest {
 
 /// Proof that a checked copy of one recording is on disk.
 ///
-/// Only [`Recorder::download`](crate::Recorder::download) creates one, and
+/// Only [`Recorder::download`](crate::Recorder::download) and
+/// [`Recorder::download_all`](crate::Recorder::download_all) create one, and
 /// [`Recorder::delete`](crate::Recorder::delete) requires it and compares the
 /// file with it again. It does not outlive the process: download again to get
 /// a new one, which transfers nothing while the file is intact.
@@ -120,6 +121,28 @@ impl Download {
     }
 }
 
+/// What happened to one recording of
+/// [`Recorder::download_all`](crate::Recorder::download_all).
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Object))]
+pub struct DownloadOutcome {
+    pub(crate) recording: Recording,
+    pub(crate) result: Result<Arc<Download>>,
+}
+
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+impl DownloadOutcome {
+    /// The recording that was requested.
+    pub fn recording(&self) -> Recording {
+        self.recording.clone()
+    }
+
+    /// The finished download, or the error that stopped this recording.
+    pub fn download(&self) -> Result<Arc<Download>> {
+        self.result.clone()
+    }
+}
+
 pub(crate) fn storage(error: io::Error) -> RecorderError {
     RecorderError::Storage {
         reason: error.to_string(),
@@ -153,7 +176,7 @@ fn read(file: &mut File, operation: &Operation, mut each: impl FnMut(&[u8])) -> 
     }
 }
 
-fn remove(path: &Path) -> Result<()> {
+pub(crate) fn remove(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(storage(error)),
         _ => Ok(()),
@@ -288,48 +311,92 @@ pub(crate) async fn recordings(
     Ok(listed.into_iter().map(Recording::rounded).collect())
 }
 
-/// Copies one recording into `directory`. Any existing partial file is continued.
-pub(crate) async fn download(
+/// Copies recordings into `directory`. Existing partial files are continued.
+///
+/// Returns one result for each, in order, and none for a repeated one. Fails
+/// only with an error that concerns all of them.
+pub(crate) async fn download_all(
     session: &mut dyn Session,
     context: &Context,
     operation: &Operation,
     serial: &str,
-    recording: Recording,
+    recordings: Vec<Recording>,
     directory: &Path,
-) -> Result<VerifiedCopy> {
-    let recording = recording.rounded();
-    let files = Files::new(directory, serial, &recording)?;
+) -> Result<Vec<(Recording, Result<VerifiedCopy>)>> {
+    let mut wanted = Vec::new();
+    for recording in recordings.into_iter().map(Recording::rounded) {
+        if !wanted.iter().any(|(known, _)| *known == recording) {
+            let files = Files::new(directory, serial, &recording)?;
+            wanted.push((recording, files));
+        }
+    }
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
     // A listing cannot be interrupted: its late replies would confuse the next command.
-    let listed = recordings(session, &operation.wind_down()).await?;
-    if !listed.contains(&recording) {
-        return Err(RecorderError::RecordingChanged);
-    }
-    if let Some(copy) = files.existing(operation)? {
-        return VerifiedCopy::new(recording, serial, copy);
-    }
+    let listed = self::recordings(session, &operation.wind_down()).await?;
 
-    let partial_path = files.temporary("partial");
-    let mut partial = Partial::open(context.clone(), &partial_path, &recording)?;
-    let fetched = if partial.is_complete() {
-        Ok(())
-    } else {
-        operation.check()?;
-        session.fetch(&recording, &mut partial, operation).await
-    };
-    let is_complete = partial.is_complete();
-    if !partial.close()? {
-        remove(&partial_path)?;
-    }
-    fetched?;
-    if !is_complete {
-        return Err(RecorderError::InvalidData {
-            reason: "the recorder sent less than the recording has".into(),
+    let mut results = Vec::new();
+    let mut queue = FetchQueue::new(context.clone());
+    for (index, (recording, files)) in wanted.iter().enumerate() {
+        let existing = if listed.contains(recording) {
+            files.existing(operation)
+        } else {
+            Err(RecorderError::RecordingChanged)
+        };
+        results.push(match existing {
+            Ok(None) => {
+                queue.push(index, recording.clone(), files.temporary("partial"));
+                None
+            }
+            Ok(Some(copy)) => Some(VerifiedCopy::new(recording.clone(), serial, copy)),
+            Err(error) if error.stops_download() => return Err(error),
+            Err(error) => Some(Err(error)),
         });
     }
+    let fetched = if queue.current().is_some() {
+        match operation.check() {
+            Ok(()) => session.fetch_all(&mut queue, operation).await,
+            stopped => stopped,
+        }
+    } else {
+        Ok(())
+    };
+    let failed = queue.close();
+    fetched?;
+    for (index, error) in failed? {
+        results[index] = Some(Err(error));
+    }
+    // Checking the files needs no recorder, and this device may be offline until then.
+    context.leave().await;
 
+    let mut finished = Vec::new();
+    for ((recording, files), result) in wanted.into_iter().zip(results) {
+        let result = match result {
+            Some(result) => result,
+            None => finish(session, operation, serial, &recording, &files, directory),
+        };
+        match result {
+            Err(error) if error.stops_download() => return Err(error),
+            result => finished.push((recording, result)),
+        }
+    }
+    Ok(finished)
+}
+
+/// Turns a complete partial file into a checked copy.
+fn finish(
+    session: &mut dyn Session,
+    operation: &Operation,
+    serial: &str,
+    recording: &Recording,
+    files: &Files,
+    directory: &Path,
+) -> Result<VerifiedCopy> {
+    let partial_path = files.temporary("partial");
     let output = files.temporary("unverified");
-    let finished = source_digest(&partial_path, &recording, operation).and_then(|source| {
-        let extension = session.finish(&recording, &partial_path, &output)?;
+    let finished = source_digest(&partial_path, recording, operation).and_then(|source| {
+        let extension = session.finish(recording, &partial_path, &output)?;
         let digest = digest(&output, operation)?.ok_or_else(|| RecorderError::Storage {
             reason: "the finished file is gone".into(),
         })?;
@@ -359,7 +426,7 @@ pub(crate) async fn download(
         .map_err(storage)?;
     remove(&partial_path)?;
     VerifiedCopy::new(
-        recording,
+        recording.clone(),
         serial,
         FinishedCopy {
             path,

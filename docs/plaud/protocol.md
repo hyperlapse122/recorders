@@ -226,7 +226,7 @@ The bytes are the same encrypted file as over Bluetooth, and a transfer can star
 | Speed | 65 to 83 KB/s | about 1.7 MB/s |
 | Time before the first byte | under 1 second | 12 to 23 seconds, most of it for joining. The longest join on a Mac took 28 |
 
-One connection carries several recordings, one command 12 after the other. Each further small one took about 0.15 seconds. The connection also survived 12 seconds without a command, apart from the heartbeats. After the connection was closed, the recorder opened a new one on the same network within 3 seconds. The driver does not use this yet: each download turns the access point on and off.
+One connection carries several recordings, one command 12 after the other. Each further small one took about 0.15 seconds. The connection also survived 12 seconds without a command, apart from the heartbeats. After the connection was closed, the recorder opened a new one on the same network within 3 seconds. `download_all` uses this: it turns the access point on once and sends one command 12 for each recording. When Wi-Fi fails, Bluetooth copies the rest of the current recording and all later ones.
 
 The driver uses Wi-Fi for a recording of any size when the application supplied a `Hotspot`. Whenever Wi-Fi fails, the driver turns the access point off, leaves the network, and continues over Bluetooth from the last byte. If a recording has started in the meantime, it reports `Busy`, because Bluetooth carries no file then. If port 8081 is taken, the driver uses Bluetooth and does not touch the network.
 

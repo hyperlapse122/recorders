@@ -33,6 +33,8 @@ struct Fake {
     data: Mutex<Vec<u8>>,
     /// Stop every `fetch` after this many bytes.
     stop_at: Mutex<Option<usize>>,
+    /// Refuse to send the recording with this id.
+    refuses: Mutex<Option<String>>,
     log: Mutex<Vec<String>>,
     listen_owes_a_reply: AtomicBool,
     listening: AtomicBool,
@@ -194,9 +196,17 @@ impl Session for FakeSession {
         }
         Ok(self.fake.list.lock().unwrap().clone())
     }
-    async fn fetch(&mut self, _: &Recording, partial: &mut Partial, _: &Operation) -> Result<()> {
+    async fn fetch(
+        &mut self,
+        recording: &Recording,
+        partial: &mut Partial,
+        _: &Operation,
+    ) -> Result<()> {
         let from = partial.offset() as usize;
         self.fake.log.lock().unwrap().push(format!("fetch {from}"));
+        if self.fake.refuses.lock().unwrap().as_ref() == Some(&recording.id) {
+            return Err(RecorderError::Busy);
+        }
         let data = self.fake.data.lock().unwrap();
         let end = self.fake.stop_at.lock().unwrap().take();
         partial.write(from as u64, &data[from..end.unwrap_or(data.len())])?;
@@ -577,5 +587,78 @@ fn the_longest_limit_is_no_limit() {
     block_on(async {
         let recorder = setup.connect().await.unwrap();
         recorder.status().await.unwrap();
+    });
+}
+
+/// Three recordings of eleven bytes.
+fn several() -> Vec<Recording> {
+    let named = |id: &str| Recording {
+        id: id.into(),
+        ..recording(11, 1)
+    };
+    ["a", "b", "c"].map(named).into()
+}
+
+#[test]
+fn a_recording_that_fails_does_not_stop_the_others() {
+    let setup = Setup::new(b"hello world".into(), several());
+    block_on(async {
+        let recorder = setup.connect().await.unwrap();
+        *setup.fake.refuses.lock().unwrap() = Some("b".into());
+        let gone = Recording {
+            id: "gone".into(),
+            ..recording(11, 1)
+        };
+        let [a, b, c] = several().try_into().unwrap();
+        let wanted = vec![c.clone(), gone.clone(), b.clone(), c.clone(), a.clone()];
+        let outcomes = recorder.download_all(wanted, setup.path()).await.unwrap();
+
+        let order: Vec<_> = outcomes.iter().map(|outcome| outcome.recording()).collect();
+        assert_eq!(order, [c, gone, b, a], "in order, and each only once");
+        let errors: Vec<_> = outcomes
+            .iter()
+            .map(|outcome| outcome.download().err())
+            .collect();
+        let changed = Some(RecorderError::RecordingChanged);
+        assert_eq!(errors, [None, changed, Some(RecorderError::Busy), None]);
+        for outcome in [&outcomes[0], &outcomes[3]] {
+            let copy = outcome.download().unwrap().copy();
+            assert_eq!(fs::read_to_string(copy.path()).unwrap(), "hello world");
+        }
+
+        // The next call transfers only what is missing.
+        setup.fake.log.lock().unwrap().clear();
+        *setup.fake.refuses.lock().unwrap() = None;
+        let outcomes = recorder.download_all(several(), setup.path()).await;
+        assert!(outcomes.unwrap().iter().all(|one| one.download().is_ok()));
+        assert_eq!(setup.log(), ["fetch 0"]);
+    });
+}
+
+#[test]
+fn cancelling_several_downloads_keeps_the_finished_bytes() {
+    let setup = Setup::new(b"hello world".into(), several());
+    block_on(async {
+        let recorder = setup.connect().await.unwrap();
+        setup.copy(&recorder, several().remove(0)).await;
+        // Cancels the transfer of the second one.
+        *setup.fake.stop_at.lock().unwrap() = Some(4);
+        let error = recorder.download_all(several(), setup.path()).await;
+        assert_eq!(error.unwrap_err(), RecorderError::Cancelled);
+        let outcomes = recorder.download_all(several(), setup.path()).await;
+        assert_eq!(outcomes.unwrap().len(), 3);
+        assert_eq!(setup.log(), ["fetch 0", "fetch 0", "fetch 4", "fetch 0"]);
+    });
+}
+
+#[test]
+fn downloading_nothing_asks_the_recorder_nothing() {
+    let setup = Setup::new(Vec::new(), several());
+    block_on(async {
+        let recorder = setup.connect().await.unwrap();
+        setup.fake.log.lock().unwrap().clear();
+        let outcomes = recorder.download_all(Vec::new(), setup.path()).await;
+        assert!(outcomes.unwrap().is_empty());
+        assert!(setup.fake.log.lock().unwrap().is_empty());
     });
 }

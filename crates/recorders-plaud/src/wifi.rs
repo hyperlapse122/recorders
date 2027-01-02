@@ -18,14 +18,16 @@ use async_tungstenite::{
     tungstenite::{Message, protocol::WebSocketConfig},
 };
 use futures_lite::{StreamExt, future::or};
-use recorders_core::{Hotspot, HotspotAccess, Operation, Partial, RecorderError, Result};
+use recorders_core::{
+    FetchQueue, Hotspot, HotspotAccess, Operation, Partial, RecorderError, Result,
+};
 use serde_json::{Value, json};
 
 use crate::{
     invalid,
     key_exchange::Cipher,
     pdu::{self, Pdu},
-    session::{PlaudSession, REPLY_LIMIT, refused, unix_seconds},
+    session::{PlaudSession, REPLY_LIMIT, number, refused, unix_seconds},
     transfer::DATA_LIMIT,
     wire,
 };
@@ -152,13 +154,12 @@ struct Visit<'a> {
 }
 
 impl PlaudSession {
-    /// Transfers what is missing.
+    /// Transfers what is missing, all in one visit.
     ///
-    /// Succeeds with an incomplete file when Bluetooth should do the rest.
+    /// Succeeds with recordings left in `queue` when Bluetooth should do the rest.
     pub(crate) async fn download_over_wifi(
         &mut self,
-        id: u32,
-        partial: &mut Partial,
+        queue: &mut FetchQueue,
         operation: &Operation,
         hotspot: Arc<dyn Hotspot>,
     ) -> Result<()> {
@@ -173,23 +174,27 @@ impl PlaudSession {
             operation,
             has_bluetooth: true,
         };
-        let result = visit.transfer(id, partial, hotspot).await;
+        let result = visit.transfer(queue, hotspot).await;
         visit.switch_off().await;
         visit.session.context.leave().await;
         visit.wait_until_off().await;
         let has_bluetooth = visit.has_bluetooth;
-        if partial.is_complete() {
+        if queue.current().is_none() {
             // The next call finds out when the link is down.
             return Ok(());
         }
         operation.check()?;
         match result {
             // Bluetooth would not change that.
-            Err(error @ RecorderError::Storage { .. }) => Err(error),
-            _ if !has_bluetooth => Err(RecorderError::Disconnected {
-                reason: "the Bluetooth link ended during a Wi-Fi transfer".into(),
-            }),
+            Err(error @ RecorderError::Storage { .. }) => queue.finish(Err(error)),
             _ => Ok(()),
+        }?;
+        if has_bluetooth {
+            Ok(())
+        } else {
+            Err(RecorderError::Disconnected {
+                reason: "the Bluetooth link ended during a Wi-Fi transfer".into(),
+            })
         }
     }
 }
@@ -223,12 +228,7 @@ impl PlaudSession {
 }
 
 impl Visit<'_> {
-    async fn transfer(
-        &mut self,
-        id: u32,
-        partial: &mut Partial,
-        hotspot: Arc<dyn Hotspot>,
-    ) -> Result<()> {
+    async fn transfer(&mut self, queue: &mut FetchQueue, hotspot: Arc<dyn Hotspot>) -> Result<()> {
         let password = password()?;
         self.switch_on(&password).await?;
 
@@ -245,15 +245,20 @@ impl Visit<'_> {
         let fields = json!({ "token": token, "stamp": unix_seconds() });
         self.beside_bluetooth(REPLY_LIMIT, channel.ask(pdu::HANDSHAKE, fields))
             .await?;
-        let fields = json!({
-            "session": id,
-            "scene": SCENE,
-            "start": partial.offset(),
-            "end": partial.total(),
-        });
-        self.beside_bluetooth(REPLY_LIMIT, channel.ask(pdu::FETCH, fields))
-            .await?;
-        self.receive_file(&mut channel, id, partial).await
+        while let Some((recording, partial)) = queue.current() {
+            let id = number(&recording.id)?;
+            let fields = json!({
+                "session": id,
+                "scene": SCENE,
+                "start": partial.offset(),
+                "end": partial.total(),
+            });
+            self.beside_bluetooth(REPLY_LIMIT, channel.ask(pdu::FETCH, fields))
+                .await?;
+            self.receive_file(&mut channel, id, partial).await?;
+            queue.finish(Ok(()))?;
+        }
+        Ok(())
     }
 
     async fn switch_on(&mut self, password: &[u8; wire::WIFI_PASSWORD]) -> Result<()> {

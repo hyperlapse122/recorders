@@ -127,6 +127,11 @@ suspend fun bluetooth() = runBlocking(Dispatchers.Default) {
     val requests = air.simulator.log().filter { it.startsWith("GET") }
     check(size == 60_000L && requests.size == 2, "the download resumes: $requests")
 
+    val recordings = recorder.recordings()
+    val outcomes = recorder.downloadAll(recordings, emptyDirectory())
+    val copied = outcomes.map { it.download().copy().recording() }
+    check(copied == recordings && copied.size == 3, "one call downloads several recordings")
+
     val delete = launch { recorder.delete(download.copy()) }
     while ("DELETE r1" !in air.simulator.log()) yield()
     delete.cancelAndJoin()

@@ -3,8 +3,8 @@ use std::{any::Any, fmt, path::Path, sync::Arc};
 use async_trait::async_trait;
 
 use crate::{
-    Advertisement, Context, DiscoveredRecorder, IfUnregistered, Operation, Partial, Phase,
-    Recording, Result, Status,
+    Advertisement, Context, DiscoveredRecorder, FetchQueue, IfUnregistered, Operation, Partial,
+    Phase, Recording, Result, Status,
 };
 
 /// A family of recorders, together with the owner's credentials.
@@ -68,7 +68,7 @@ pub trait DeviceDriver: Send + Sync + 'static {
 /// access and cryptography. `NoReply`, `Disconnected`, and `UnknownOutcome`
 /// end the connection.
 ///
-/// Only `listen` and `fetch` are asked to stop when a caller cancels. The
+/// Only `listen`, `fetch`, and `fetch_all` are asked to stop when a caller cancels. The
 /// other methods run to their end, so give each of their waits a deadline.
 #[async_trait(?Send)]
 pub trait Session: Any {
@@ -108,6 +108,23 @@ pub trait Session: Any {
         partial: &mut Partial,
         operation: &Operation,
     ) -> Result<()>;
+
+    /// Transfers every recording of `queue`.
+    ///
+    /// The core calls this for each download, also for a single recording. By
+    /// default it calls [`fetch`](Self::fetch) for one after the other.
+    /// Override it when several recordings can share something expensive, such
+    /// as a Wi-Fi connection, and end that before you return.
+    ///
+    /// An error that this method returns fails the whole call. Give the failure
+    /// of one recording to [`FetchQueue::finish`].
+    async fn fetch_all(&mut self, queue: &mut FetchQueue, operation: &Operation) -> Result<()> {
+        while let Some((recording, partial)) = queue.current() {
+            let fetched = self.fetch(recording, partial, operation).await;
+            queue.finish(fetched)?;
+        }
+        Ok(())
+    }
 
     /// Turns the complete `partial` file into the file for the application at
     /// `output`, and returns its file name extension.
