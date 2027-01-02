@@ -108,5 +108,8 @@ xcodebuild -project Example.xcodeproj -scheme Example \
   owner, so ask first.
 - iOS asks the user before it joins the recorder's network, and Android asks
   the first time. Start a download only from a visible screen.
+- While Personal Hotspot is on, `WiFiHotspot` does not join the recorder's
+  network, and the download continues over Bluetooth. It recognizes the hotspot
+  by the address of a network bridge. This is inferred, not measured on an iPhone.
 - The examples stay in the foreground. A download in the background needs a
   foreground service on Android, and the `bluetooth-central` background mode on iOS.

@@ -11,6 +11,7 @@ private final class FakePhoneSettings: WiFiSettings, @unchecked Sendable {
   struct State {
     var events: [String] = []
     var address: UInt32? = 1
+    var sharesConnection = false
     /// After which request the address changes.
     var joinsAtRequest: Int?
     var requests = 0
@@ -54,6 +55,7 @@ private final class FakePhoneSettings: WiFiSettings, @unchecked Sendable {
   func answer() { with { $0.held }?.resume() }
   func remove(ssid: String) { with { $0.events.append("remove \(ssid)") } }
   func address() -> UInt32? { with { $0.address } }
+  func sharesConnection() -> Bool { with { $0.sharesConnection } }
 
   func eventually(_ event: String) async throws {
     let limit = ContinuousClock.now + .seconds(5)
@@ -111,6 +113,16 @@ struct HotspotTests {
     await #expect(throws: RecordersPlatformError.PermissionDenied(reason: "Wi-Fi")) { try await join() }
     phone.with { $0.refusal = nil; $0.joinsAtRequest = 2 }
     try await join()
+  }
+
+  @Test func joinsOnlyWhilePersonalHotspotIsOff() async throws {
+    phone.with { $0.sharesConnection = true; $0.joinsAtRequest = 1 }
+    await #expect(throws: RecordersPlatformError.self) { try await join() }
+    try await hotspot.leave()
+    #expect(phone.events == [])
+    phone.with { $0.sharesConnection = false }
+    try await join()
+    #expect(phone.events == ["wait", "apply REC"])
   }
 
   @Test func leavingWaitsForTheAnswerOfACancelledJoinAndRemovesItsNetwork() async throws {
