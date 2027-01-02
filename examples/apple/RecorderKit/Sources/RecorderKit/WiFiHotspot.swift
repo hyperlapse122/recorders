@@ -101,7 +101,7 @@ protocol WiFiSettings: Sendable {
   func remove(ssid: String)
   /// The IPv4 address on Wi-Fi.
   func address() -> UInt32?
-  /// Whether Personal Hotspot is on.
+  /// Whether Personal Hotspot was detected. `false` does not prove that it is off.
   func sharesConnection() -> Bool
 }
 
