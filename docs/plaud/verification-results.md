@@ -79,7 +79,7 @@ On the same day and setup, one run of `Recorder::download_all` with six recordin
 | Return to the earlier network and check all files | 2.4 seconds, so 41.4 seconds for the whole call |
 | Call it again with the same folder | 0.7 seconds, without a transfer |
 
-The five small copies were identical to copies over Bluetooth, which took 1.7 seconds together. The Mac returned to its earlier network. Not tested with `download_all` on a recorder: other systems, a Wi-Fi failure between two recordings, and a cancellation. The simulator covers the last two.
+The five small copies were identical to copies over Bluetooth, which took 1.7 seconds together. The Mac returned to its earlier network. Not tested with `download_all` on a recorder: other systems, a Wi-Fi failure, and a cancellation. The simulator covers the last two.
 
 ### Not tested
 
