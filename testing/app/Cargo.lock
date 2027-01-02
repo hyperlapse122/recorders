@@ -1538,7 +1538,7 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "recorders"
-version = "0.1.2"
+version = "0.1.4"
 dependencies = [
  "recorders-core",
  "recorders-desktop",
@@ -1548,7 +1548,7 @@ dependencies = [
 
 [[package]]
 name = "recorders-core"
-version = "0.1.2"
+version = "0.1.4"
 dependencies = [
  "async-io",
  "async-trait",
@@ -1563,7 +1563,7 @@ dependencies = [
 
 [[package]]
 name = "recorders-desktop"
-version = "0.1.2"
+version = "0.1.4"
 dependencies = [
  "btleplug",
  "cc",
@@ -1583,7 +1583,7 @@ dependencies = [
 
 [[package]]
 name = "recorders-genspark"
-version = "0.1.2"
+version = "0.1.4"
 dependencies = [
  "aes",
  "async-io",
@@ -1598,7 +1598,7 @@ dependencies = [
 
 [[package]]
 name = "recorders-plaud"
-version = "0.1.2"
+version = "0.1.4"
 dependencies = [
  "aes",
  "aes-gcm",
