@@ -59,7 +59,7 @@ The API is async and needs no particular runtime.
 
 ### Choose for each transfer
 
-Existing clients keep the drivers' size thresholds. To choose at transfer time,
+Existing clients keep the driver's choice: every recording from a Plaud Note Pro, and large files from a SecondBrain Note. To choose at transfer time,
 call `with_transport_selector` on the client and connect with the returned
 client. You can pass `None` for the constructor's hotspot. The selector supplies
 the Wi-Fi implementation itself, so its adapter handle and other state stay

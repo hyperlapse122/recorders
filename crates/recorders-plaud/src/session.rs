@@ -565,13 +565,7 @@ impl Session for PlaudSession {
         let missing = partial.total() - partial.offset();
         if let Some(hotspot) = self
             .context
-            .select_transport(
-                operation,
-                recording,
-                missing,
-                true,
-                missing >= wifi::WORTHWHILE_BYTES,
-            )
+            .select_transport(operation, recording, missing, true, true)
             .await?
         {
             self.download_over_wifi(id, partial, operation, hotspot)

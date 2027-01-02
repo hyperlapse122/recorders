@@ -53,6 +53,22 @@ On Linux, we also cancelled a download at the moment when the driver closed the 
 
 Not tested over Wi-Fi with a physical recorder: Windows, a person who declines the network, a Bluetooth link that ends during the transfer, the driver during a recording, other firmware, and a second Note Pro. The simulator covers these failures, except for Windows and other hardware. A raw client, not the driver, showed that a transfer goes on when a recording starts.
 
+### Several recordings in one Wi-Fi connection
+
+January 3, 2027, with one registered Note Pro and a Mac with macOS 27.4 whose only internet connection was Wi-Fi. This was one run of a temporary program that used the driver's code for the access point and the connection. The driver itself does not do this yet.
+
+| Step, in this order, without leaving the network | Observed |
+| --- | --- |
+| Turn the access point on, join, and finish the handshake | 21.3 seconds, 18.9 of them for joining |
+| Copy recordings of 5,632, 13,312, and 13,312 bytes on one connection | 0.25, 0.15, and 0.16 seconds |
+| Copy 10,728,448 bytes on the same connection | 20.3 seconds (0.5 MB/s, slower than in the runs above, and we do not know why) |
+| Send nothing but heartbeats for 12 seconds, then copy the first recording again | The same bytes, in 0.07 seconds |
+| Stop the large recording after 2,690,688 bytes with command 15, then copy the first one again | The same bytes, in 0.14 seconds |
+| Close the connection, accept a new one, and copy the first recording again | The handshake took 2.3 seconds, then the same bytes in 0.06 seconds |
+| Turn the access point off and leave | 1.9 seconds. The Mac returned to its earlier network |
+
+All four files had valid page checksums. The three small ones were identical to copies that the driver made over Bluetooth. Not tested: other systems, and more than four recordings.
+
 ### Not tested
 
 Not tested with this code on a physical recorder: Windows, the button, a lost link, changes of settings or the name, registration, Find My, and the USB disk.

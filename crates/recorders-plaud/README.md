@@ -36,11 +36,13 @@ A Note Pro answers only its owner, and encrypts recordings for the owner's key. 
 
 ## Wi-Fi
 
-By default, a client with a `Hotspot` transfers files of 2.6 MB or more (about ten minutes of audio) over the recorder's access point and interrupts the network of the computer or phone. A recording of 42 minutes then took 23 to 32 seconds instead of 147 on a computer. When Wi-Fi fails, the download continues over Bluetooth.
+By default, a client with a `Hotspot` transfers every recording over the recorder's access point and interrupts the network of the computer or phone. A recording of 42 minutes then took 23 to 32 seconds instead of 147 on a computer. When Wi-Fi fails, the download continues over Bluetooth.
+
+Each download joins the network and leaves it again, which takes about 25 seconds for a recording of any size. Bluetooth copied a recording of 13 KB in 0.4 seconds.
 
 The recorder connects to TCP port 8081 of the computer or phone, so a firewall must let it in. When another program uses that port, the download stays on Bluetooth.
 
-Use `RecorderClient::with_transport_selector` to override the size threshold for each transfer.
+Use `RecorderClient::with_transport_selector` to choose for each transfer. Return `None` to keep a small recording on Bluetooth.
 
 ## Deleting recordings
 

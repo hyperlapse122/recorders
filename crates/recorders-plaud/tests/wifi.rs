@@ -125,20 +125,32 @@ fn a_large_recording_uses_wifi() {
 }
 
 #[test]
-fn bluetooth_is_enough_for_a_small_recording_or_without_a_way_to_join() {
+fn a_small_recording_uses_wifi_too() {
     block_on(async {
-        // The recordings of a default recorder last two minutes at most.
-        let clock = Arc::new(ManualClock::default());
-        let small = Bench::with_wifi(Options::default(), clock).await;
+        let options = Options {
+            recordings: vec![(1_789_910_000, Duration::from_secs(1))],
+            ..options()
+        };
+        let bench = Bench::with_wifi(options, Arc::new(SystemClock::default())).await;
+        let recorder = bench.connected().await;
+        let recording = listed(&recorder).await;
+        let bytes = recording.bytes as u32;
+        let download = recorder.download(recording, bench.path()).await.unwrap();
+        assert!(std::fs::read(download.copy().path()).unwrap() == silence(50));
+        assert_eq!(ranges(&bench), [(0, bytes)]);
+        assert!(bench.starts().is_empty());
+        assert_restored(&bench);
+    });
+}
+
+#[test]
+fn bluetooth_is_used_without_a_way_to_join() {
+    block_on(async {
         let without = Bench::new(options()).await;
         let occupied = simulated_time().await;
         let port = occupied.air.network(|network| network.port);
         let _other_program = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).unwrap();
-        for (bench, case) in [
-            (small, "small"),
-            (without, "no hotspot"),
-            (occupied, "the port is in use"),
-        ] {
+        for (bench, case) in [(without, "no hotspot"), (occupied, "the port is in use")] {
             let recorder = bench.connected().await;
             let recording = listed(&recorder).await;
             recorder.download(recording, bench.path()).await.unwrap();
@@ -248,8 +260,7 @@ fn a_partial_file_from_bluetooth_continues_over_wifi() {
 #[test]
 fn a_cancelled_transfer_leaves_everything_usable_and_continues() {
     block_on(async {
-        // The rest is large enough for Wi-Fi only in the first case.
-        for (kept, uses_wifi_again) in [(50, true), (PARTS - 20, false)] {
+        for kept in [50, PARTS - 20] {
             let bench = bench().await;
             let recorder = bench.connected().await;
             let recording = listed(&recorder).await;
@@ -274,13 +285,8 @@ fn a_cancelled_transfer_leaves_everything_usable_and_continues() {
             let download = recorder.download(recording, bench.path()).await.unwrap();
             assert_playable(&download);
             let offset = (kept * PART) as u32;
-            if uses_wifi_again {
-                assert_eq!(ranges(&bench), [(0, bytes), (offset, bytes)]);
-                assert!(bench.starts().is_empty());
-            } else {
-                assert_eq!(ranges(&bench), [(0, bytes)]);
-                assert_eq!(bench.starts(), [offset]);
-            }
+            assert_eq!(ranges(&bench), [(0, bytes), (offset, bytes)]);
+            assert!(bench.starts().is_empty());
         }
     });
 }
@@ -568,9 +574,11 @@ fn a_transfer_that_breaks_during_a_recording_waits_for_its_end() {
         assert!(bench.air.with(|recorder, _| recorder.active().is_some()));
 
         recorder.stop().await.unwrap();
+        let bytes = recording.bytes as u32;
         let download = recorder.download(recording, bench.path()).await.unwrap();
         assert_playable(&download);
-        assert_eq!(bench.starts(), [(kept * PART) as u32]);
+        assert_eq!(ranges(&bench), [(0, bytes), ((kept * PART) as u32, bytes)]);
+        assert!(bench.starts().is_empty());
     });
 }
 

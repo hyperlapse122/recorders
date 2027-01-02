@@ -33,14 +33,6 @@ use crate::{
 /// Where the recorder connects to. It has no command for another port.
 pub(crate) const PORT: u16 = 8081;
 
-/// The fewest missing bytes for which Wi-Fi is worth its interruption.
-///
-/// Measured: the fastest Bluetooth transfer ran at 83 KB a second. The slowest
-/// join took 28 seconds, leaving took 2, and Wi-Fi carried 1.7 MB a second. It
-/// therefore wins when `n / 83_000 > 30 + n / 1_700_000`, which is from about
-/// 2.6 MB, or ten minutes of audio.
-pub(crate) const WORTHWHILE_BYTES: u64 = 2_600_000;
-
 /// Platforms wait up to a minute for the person and the network.
 const JOIN_LIMIT: Duration = Duration::from_secs(70);
 /// The recorder tries again and again, and got through within two seconds.
