@@ -66,6 +66,9 @@ public actor WiFiHotspot: RecordersHotspot {
   }
 
   private func run(_ joining: Joining, password: String) async throws {
+    guard !settings.sharesConnection() else {
+      throw RecordersPlatformError.Failed(reason: "Personal Hotspot is on")
+    }
     let previous = settings.address()
     try await sleep(Self.networkStart)
     while true {
@@ -98,6 +101,8 @@ protocol WiFiSettings: Sendable {
   func remove(ssid: String)
   /// The IPv4 address on Wi-Fi.
   func address() -> UInt32?
+  /// Whether Personal Hotspot was detected. `false` does not prove that it is off.
+  func sharesConnection() -> Bool
 }
 
 #if os(iOS)
@@ -136,21 +141,32 @@ protocol WiFiSettings: Sendable {
     }
 
     func address() -> UInt32? {
+      // 169.254 is link-local: the network gave out no address yet.
+      ipv4Addresses().first { $0.interface == "en0" && $0.value >> 16 != 0xA9FE }?.value
+    }
+
+    /// iOS has no known public API for this. Personal Hotspot uses 172.20.10.0/28
+    /// on a bridge. On en0, that range means that the phone joined another
+    /// phone's hotspot.
+    func sharesConnection() -> Bool {
+      ipv4Addresses().contains { $0.interface.hasPrefix("bridge") && $0.value >> 4 == 0xAC14_0A00 >> 4 }
+    }
+
+    private func ipv4Addresses() -> [(interface: String, value: UInt32)] {
       var list: UnsafeMutablePointer<ifaddrs>?
-      guard getifaddrs(&list) == 0 else { return nil }
+      guard getifaddrs(&list) == 0 else { return [] }
       defer { freeifaddrs(list) }
+      var addresses: [(interface: String, value: UInt32)] = []
       for interface in sequence(first: list, next: { $0?.pointee.ifa_next }) {
         guard let interface = interface?.pointee else { break }
-        guard let address = interface.ifa_addr, String(cString: interface.ifa_name) == "en0",
-          address.pointee.sa_family == sa_family_t(AF_INET)
+        guard let address = interface.ifa_addr, address.pointee.sa_family == sa_family_t(AF_INET)
         else { continue }
         let value = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
           UInt32(bigEndian: $0.pointee.sin_addr.s_addr)
         }
-        // 169.254 is link-local: the network gave out no address yet.
-        if value >> 16 != 0xA9FE { return value }
+        addresses.append((String(cString: interface.ifa_name), value))
       }
-      return nil
+      return addresses
     }
   }
 #endif
